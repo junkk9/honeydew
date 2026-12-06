@@ -71,6 +71,7 @@ enum Kind {
     DynamicEq,
     /// Modulator: its signal now.
     Modulator,
+    DewColor,
 }
 
 impl Probe {
@@ -96,6 +97,7 @@ impl Probe {
             26 => (
                 Kind::Analyzer(Box::new(Analyzer::new(sample_rate))),
                 analyzer::LEN,
+            1009 => (Kind::DewColor, crate::dewcolor::SPECTRUM_BANDS),
             ),
             crate::dynamic_eq::DYNAMIC_EQ => (Kind::DynamicEq, crate::dynamic_eq::BANDS),
             crate::modulator::MODULATOR => (Kind::Modulator, 1),
@@ -142,6 +144,7 @@ impl Probe {
             Kind::Tuner(detector) => detector.reset(),
             Kind::Pitcher | Kind::Pitcher2 => self.slab[1] = -1.0,
             Kind::Analyzer(analyzer) => analyzer.reset(&mut self.slab),
+            Kind::DewColor,
             Kind::None | Kind::Tremolo | Kind::Waveshaper | Kind::DynamicEq | Kind::Modulator => {}
         }
     }
@@ -219,6 +222,11 @@ impl Probe {
             }
             (Kind::DynamicEq, Processor::DynamicEq(state)) => {
                 slab.copy_from_slice(&state.dynamic_db())
+            }
+            (Kind::DewColor, Processor::DewColor(state)) => {
+    if let Ok(out) = slab.try_into() {
+        state.spectrum_snapshot(out);
+    }
             }
             (Kind::Modulator, Processor::Modulator(state)) => slab[0] = state.signal(),
             _ => {}
