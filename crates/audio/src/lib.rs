@@ -8,6 +8,7 @@ mod comb;
 pub mod de_esser;
 pub mod denoise;
 pub mod device;
+pub mod dewcolor;
 pub mod dewserum;
 pub mod drums;
 pub mod dw_sampler;
@@ -112,6 +113,7 @@ pub fn effect_info(id: u16) -> Option<EffectInfo> {
         de_esser::DE_ESSER => ("De-esser", de_esser::PARAMS),
         denoise::DENOISE => ("Denoise", denoise::PARAMS),
         half_time::HALF_TIME => ("Half Time", half_time::PARAMS),
+        1009 => ("DewColor", 22),
         _ => return None,
     };
     Some(EffectInfo {
@@ -535,6 +537,14 @@ impl AudioEffect {
                     half_time::DEFAULTS.to_vec(),
                     Processor::HalfTime(Box::new(state)),
                 )
+                1009 => {
+    let params = vec![
+        1.0, 9.0 / 11.0, 1.0 / 8.0, 0.6, 0.5, 0.5, 0.5, 0.0, 0.25, 0.5,
+        1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0,
+    ];
+    let state = dewcolor::DewColor::new(sample_rate);
+    (params, Processor::DewColor(Box::new(state)))
+            }
             }
             _ => return Err(EffectError::UnsupportedEffect(id)),
         };
@@ -948,6 +958,7 @@ enum Processor {
     DeEsser(Box<de_esser::DeEsserState>),
     Denoise(Box<denoise::DenoiseState>),
     HalfTime(Box<half_time::HalfTimeState>),
+    DewColor(Box<dewcolor::DewColor>),
     Monitor,
 }
 
@@ -994,6 +1005,27 @@ impl Processor {
             Self::DeEsser(state) => state.refresh(params, sample_rate),
             Self::Denoise(state) => state.refresh(params, sample_rate),
             Self::HalfTime(state) => state.refresh(params, sample_rate),
+            Self::DewColor(state) => {
+    if (sample_rate - state.sample_rate()).abs() > 0.5 {
+        state.set_sample_rate(sample_rate);
+    }
+    state.set_root(((params[1] * 11.0).round() as usize).min(11) as u8);
+    state.set_scale(((params[2] * 8.0).round() as usize).min(8) as u8);
+    state.set_color(params[3]);
+    state.set_decay(params[4]);
+    state.set_spectral(params[5]);
+    state.set_shift(params[6]);
+    state.set_shift_quantized(params[7] >= 0.5);
+    state.set_spread(params[8]);
+    state.set_mix(params[9]);
+    let mut mask = 0u16;
+    for pc in 0..12 {
+        if params.get(10 + pc).copied().unwrap_or(0.0) >= 0.5 {
+            mask |= 1 << pc;
+        }
+    }
+    state.set_custom_mask(mask);
+}
             Self::Monitor => {}
         }
     }
@@ -1074,6 +1106,7 @@ impl Processor {
             Self::DeEsser(state) => state.process_frame(l, r),
             Self::Denoise(state) => state.process_frame(l, r),
             Self::HalfTime(state) => state.process_frame(l, r),
+            Self::DewColor(state) => state.process_frame(l, r),
             Self::Monitor => (l, r),
         }
     }
@@ -1135,6 +1168,7 @@ impl Processor {
             Self::DeEsser(state) => state.reset(),
             Self::Denoise(state) => state.reset(),
             Self::HalfTime(state) => state.reset(),
+            Self::DewColor(state) => state.reset(),
             Self::Monitor => {}
         }
     }
