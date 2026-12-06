@@ -97,8 +97,8 @@ impl Probe {
             26 => (
                 Kind::Analyzer(Box::new(Analyzer::new(sample_rate))),
                 analyzer::LEN,
+                ),
             1009 => (Kind::DewColor, crate::dewcolor::SPECTRUM_BANDS),
-            ),
             crate::dynamic_eq::DYNAMIC_EQ => (Kind::DynamicEq, crate::dynamic_eq::BANDS),
             crate::modulator::MODULATOR => (Kind::Modulator, 1),
             _ => (Kind::None, 0),
