@@ -1,19 +1,28 @@
 //! DewColor panel (type 1009), card 10 U.
 
-use eframe::egui::{Align2, Color32, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use eframe::egui::{Align2, Color32, Id, Rect, Sense, Stroke, StrokeKind, Ui, pos2};
 use honeydew_audio::dewcolor::{SPECTRUM_BANDS, Scale};
 
 use crate::metrics::FontSize;
 use crate::panels::build::*;
-use crate::params::dewcolor::{
-    COLOR, DECAY, DEWCOLOR, MIX, NOTE_BASE, QUANTIZE, ROOT, SCALE, SHIFT, SPECTRAL, SPREAD,
-};
+use crate::panels::live_analysis;
 use crate::ui::UiCtx;
 
-pub const TYPE_ID: u16 = DEWCOLOR;
+pub const TYPE_ID: u16 = 1009;
 
-pub fn panel() -> Option<Panel> {
-    Some(Panel::new(vstack([
+const ROOT: usize = 1;
+const SCALE: usize = 2;
+const COLOR: usize = 3;
+const DECAY: usize = 4;
+const SPECTRAL: usize = 5;
+const SHIFT: usize = 6;
+const QUANTIZE: usize = 7;
+const SPREAD: usize = 8;
+const MIX: usize = 9;
+const NOTE_BASE: usize = 10;
+
+pub fn panel() -> Panel {
+    Panel::new(vstack([
         display(100)
             .margins(0.18, 0.2, 0.18, 0.2)
             .h(Size::U(3.2))
@@ -37,7 +46,23 @@ pub fn panel() -> Option<Panel> {
             knob(9, "Mix").p(MIX),
         ])
         .h(Size::U(2.4)),
-    ])))
+    ]))
+}
+
+fn scale_mask(scale: Scale, root: u8) -> u16 {
+    let base: u16 = match scale {
+        Scale::Major => 0b1010_1011_0101,
+        Scale::Minor => 0b0101_1010_1101,
+        Scale::Dorian => 0b0110_1010_1101,
+        Scale::Phrygian => 0b0101_1010_1011,
+        Scale::Lydian => 0b1010_1101_0101,
+        Scale::Mixolydian => 0b0110_1011_0101,
+        Scale::PentatonicMinor => 0b0100_1010_1001,
+        Scale::WholeTone => 0b0101_0101_0101,
+        Scale::Custom => 0,
+    };
+    let r = (root % 12) as u32;
+    ((base << r) | (base >> (12 - r))) & 0x0FFF
 }
 
 fn active_mask(params: &[f32]) -> u16 {
@@ -54,7 +79,7 @@ fn active_mask(params: &[f32]) -> u16 {
         }
         mask
     } else {
-        scale.mask(root)
+        scale_mask(scale, root)
     }
 }
 
@@ -63,8 +88,8 @@ fn draw_spectrum(
     cx: &UiCtx,
     _id: Id,
     r: Rect,
-    _module: &mut ModuleInstance,
-    state: &mut PanelState,
+    module: &mut ModuleInstance,
+    _state: &mut PanelState,
     ink: Color32,
 ) -> Vec<usize> {
     let colors = &cx.theme.colors;
@@ -82,7 +107,8 @@ fn draw_spectrum(
         painter.hline(inner.x_range(), inner.top() + g * inner.height(), grid);
     }
 
-    let bins = state.analysis();
+    let slab = live_analysis(ui, module.instance_id);
+    let bins: &[f32] = slab.as_deref().unwrap_or(&[]);
     let step_w = inner.width() / SPECTRUM_BANDS as f32;
     let bar_w = (step_w - 1.5 * px).max(1.5 * px);
 
@@ -174,5 +200,3 @@ pub const REFERENCE: Reference = Reference {
     settings: &[],
     cases: &[],
 };
-
-                         
