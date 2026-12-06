@@ -537,6 +537,7 @@ impl AudioEffect {
                     half_time::DEFAULTS.to_vec(),
                     Processor::HalfTime(Box::new(state)),
                 )
+            }
                 1009 => {
     let params = vec![
         1.0, 9.0 / 11.0, 1.0 / 8.0, 0.6, 0.5, 0.5, 0.5, 0.0, 0.25, 0.5,
@@ -544,7 +545,6 @@ impl AudioEffect {
     ];
     let state = dewcolor::DewColor::new(sample_rate);
     (params, Processor::DewColor(Box::new(state)))
-            }
             }
             _ => return Err(EffectError::UnsupportedEffect(id)),
         };
