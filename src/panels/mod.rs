@@ -476,6 +476,9 @@ pub fn panel_for(type_id: u16) -> Option<&'static Panel> {
             (honeydew_audio::denoise::DENOISE, fx::denoise::panel()),
             (honeydew_audio::half_time::HALF_TIME, fx::half_time::panel()),
             (1009, fx::dewcolor::panel()),
+                    (1010, fx::dewsperser::panel()),
+(1011, fx::dewott::panel()),
+(1012, fx::dewgrain::panel()),
         ];
         fx.chain(inst).chain(lemon).collect()
     });
