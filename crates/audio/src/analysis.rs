@@ -72,6 +72,9 @@ enum Kind {
     /// Modulator: its signal now.
     Modulator,
     DewColor,
+    DewSperser,
+DewOtt,
+DewGrain,
 }
 
 impl Probe {
@@ -99,6 +102,9 @@ impl Probe {
                 analyzer::LEN,
                 ),
             1009 => (Kind::DewColor, crate::dewcolor::SPECTRUM_BANDS),
+            1010 => (Kind::DewSperser, crate::dewsperser::CURVE_POINTS),
+1011 => (Kind::DewOtt, crate::dewott::METER_VALUES),
+1012 => (Kind::DewGrain, crate::dewgrain::SNAPSHOT_VALUES),
             crate::dynamic_eq::DYNAMIC_EQ => (Kind::DynamicEq, crate::dynamic_eq::BANDS),
             crate::modulator::MODULATOR => (Kind::Modulator, 1),
             _ => (Kind::None, 0),
@@ -144,7 +150,9 @@ impl Probe {
             Kind::Tuner(detector) => detector.reset(),
             Kind::Pitcher | Kind::Pitcher2 => self.slab[1] = -1.0,
             Kind::Analyzer(analyzer) => analyzer.reset(&mut self.slab),
-            Kind::DewColor |
+            Kind::DewColor | Kind::DewSperser
+| Kind::DewOtt
+| Kind::DewGrain
             Kind::None | Kind::Tremolo | Kind::Waveshaper | Kind::DynamicEq | Kind::Modulator => {}
         }
     }
@@ -228,6 +236,21 @@ impl Probe {
         state.spectrum_snapshot(out);
     }
             }
+            (Kind::DewSperser, Processor::DewSperser(state)) => {
+    if let Ok(out) = slab.try_into() {
+        state.group_delay_curve(out);
+    }
+}
+(Kind::DewOtt, Processor::DewOtt(state)) => {
+    if let Ok(out) = slab.try_into() {
+        state.meter_snapshot(out);
+    }
+}
+(Kind::DewGrain, Processor::DewGrain(state)) => {
+    if let Ok(out) = slab.try_into() {
+        state.grain_snapshot(out);
+    }
+}          
             (Kind::Modulator, Processor::Modulator(state)) => slab[0] = state.signal(),
             _ => {}
         }
