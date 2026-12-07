@@ -13,6 +13,9 @@ mod effects;
 mod effects_24_51;
 mod half_time;
 mod dewcolor;
+mod dewgrain;
+mod dewott;
+mod dewsperser;
 #[cfg(test)]
 mod inst_rows;
 #[cfg(test)]
@@ -41,6 +44,9 @@ pub(crate) use effects_24_51::{arp_pattern, arp_steps};
 /// Half Time, Honeydew's own effect (`honeydew_audio::half_time`).
 pub use half_time::MODULE as HALF_TIME;
 pub use dewcolor::MODULE as DEWCOLOR;
+pub use dewgrain::MODULE as DEWGRAIN;
+pub use dewott::MODULE as DEWOTT;
+pub use dewsperser::MODULE as DEWSPERSER;
 pub(crate) use instruments::GMSYNTH_WAVESHAPES;
 /// Lemon Studio's reverb and limiter, Honeydew's own effects (`honeydew_audio::lemon`).
 pub use lemon::MODULES as LEMON_MODULES;
