@@ -175,6 +175,9 @@ pub fn ui_height(type_id: u16) -> Option<f32> {
         honeydew_audio::de_esser::DE_ESSER | honeydew_audio::denoise::DENOISE => 7.5,
                 honeydew_audio::half_time::HALF_TIME => 6.0,
         1009 => 12.0,
+        1010 => 8.5,
+1011 => 13.5,
+1012 => 8.5,
         _ => return None,
     })
 }
