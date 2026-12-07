@@ -9,6 +9,9 @@ pub mod de_esser;
 pub mod denoise;
 pub mod device;
 pub mod dewcolor;
+pub mod dewgrain;
+pub mod dewott;
+pub mod dewsperser;
 pub mod dewserum;
 pub mod drums;
 pub mod dw_sampler;
@@ -114,6 +117,9 @@ pub fn effect_info(id: u16) -> Option<EffectInfo> {
         denoise::DENOISE => ("Denoise", denoise::PARAMS),
         half_time::HALF_TIME => ("Half Time", half_time::PARAMS),
         1009 => ("DewColor", 22),
+        1010 => ("DewSperser", 6),
+1011 => ("DewOTT", 19),
+1012 => ("DewGrain", 7),
         _ => return None,
     };
     Some(EffectInfo {
@@ -546,6 +552,27 @@ impl AudioEffect {
     let state = dewcolor::DewColor::new(sample_rate);
     (params, Processor::DewColor(Box::new(state)))
             }
+            1010 => {
+    let params = vec![1.0, 0.49, 0.25, 0.5, 0.0, 1.0];
+    let state = dewsperser::DewSperser::new(sample_rate);
+    (params, Processor::DewSperser(Box::new(state)))
+}
+1011 => {
+    let params = vec![
+        1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5,
+        0.5, 0.5, 0.5,
+        0.5, 0.5, 0.5,
+        0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0,
+    ];
+    let state = dewott::DewOtt::new(sample_rate);
+    (params, Processor::DewOtt(Box::new(state)))
+}
+1012 => {
+    let params = vec![1.0, 0.537, 0.5, 0.0, 0.0, 0.3, 0.5];
+    let state = dewgrain::DewGrain::new(sample_rate);
+    (params, Processor::DewGrain(Box::new(state)))
+}
             _ => return Err(EffectError::UnsupportedEffect(id)),
         };
         let mut effect = Self {
@@ -959,6 +986,9 @@ enum Processor {
     Denoise(Box<denoise::DenoiseState>),
     HalfTime(Box<half_time::HalfTimeState>),
     DewColor(Box<dewcolor::DewColor>),
+    DewSperser(Box<dewsperser::DewSperser>),
+DewOtt(Box<dewott::DewOtt>),
+DewGrain(Box<dewgrain::DewGrain>),
     Monitor,
 }
 
@@ -1026,6 +1056,50 @@ impl Processor {
     }
     state.set_custom_mask(mask);
 }
+            Self::DewSperser(state) => {
+    if (sample_rate - state.sample_rate()).abs() > 0.5 {
+        state.set_sample_rate(sample_rate);
+    }
+    state.set_frequency(params[1]);
+    state.set_amount(params[2]);
+    state.set_pinch(params[3]);
+    state.set_spread(params[4]);
+    state.set_mix(params[5]);
+}
+Self::DewOtt(state) => {
+    if (sample_rate - state.sample_rate()).abs() > 0.5 {
+        state.set_sample_rate(sample_rate);
+    }
+    state.set_depth(params[1]);
+    state.set_time(params[2]);
+    state.set_in_gain(params[3]);
+    state.set_out_gain(params[4]);
+    state.set_upward(params[5]);
+    state.set_downward(params[6]);
+    state.set_low_gain(params[7]);
+    state.set_mid_gain(params[8]);
+    state.set_high_gain(params[9]);
+    state.set_low_thresh(params[10]);
+    state.set_mid_thresh(params[11]);
+    state.set_high_thresh(params[12]);
+    state.set_low_bypass(params[13] >= 0.5);
+    state.set_mid_bypass(params[14] >= 0.5);
+    state.set_high_bypass(params[15] >= 0.5);
+    state.set_low_solo(params[16] >= 0.5);
+    state.set_mid_solo(params[17] >= 0.5);
+    state.set_high_solo(params[18] >= 0.5);
+}
+Self::DewGrain(state) => {
+    if (sample_rate - state.sample_rate()).abs() > 0.5 {
+        state.set_sample_rate(sample_rate);
+    }
+    state.set_size(params[1]);
+    state.set_pitch(params[2]);
+    state.set_reverse(params[3]);
+    state.set_feedback(params[4]);
+    state.set_spread(params[5]);
+    state.set_mix(params[6]);
+}     
             Self::Monitor => {}
         }
     }
@@ -1107,6 +1181,9 @@ impl Processor {
             Self::Denoise(state) => state.process_frame(l, r),
             Self::HalfTime(state) => state.process_frame(l, r),
             Self::DewColor(state) => state.process_frame(l, r),
+            Self::DewSperser(state) => state.process_frame(l, r),
+Self::DewOtt(state) => state.process_frame(l, r),
+Self::DewGrain(state) => state.process_frame(l, r),
             Self::Monitor => (l, r),
         }
     }
@@ -1169,6 +1246,9 @@ impl Processor {
             Self::Denoise(state) => state.reset(),
             Self::HalfTime(state) => state.reset(),
             Self::DewColor(state) => state.reset(),
+            Self::DewSperser(state) => state.reset(),
+Self::DewOtt(state) => state.reset(),
+Self::DewGrain(state) => state.reset(),
             Self::Monitor => {}
         }
     }
