@@ -326,7 +326,17 @@ pub fn module_spec(id: u16) -> Option<&'static ModuleSpec> {
         .chain(instruments())
         .chain(&PLUGINS)
         .chain(&LEMON_MODULES)
-        .chain([&DYNAMIC_EQ, &MODULATOR, &DE_ESSER, &DENOISE, &HALF_TIME, &DEWCOLOR])
+        .chain([
+    &DYNAMIC_EQ,
+    &MODULATOR,
+    &DE_ESSER,
+    &DENOISE,
+    &HALF_TIME,
+    &DEWCOLOR,
+    &DEWSPERSER,
+    &DEWOTT,
+    &DEWGRAIN,
+])
         .find(|m| m.id == id)
 }
 
