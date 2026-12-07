@@ -153,7 +153,7 @@ impl Probe {
             Kind::DewColor | Kind::DewSperser
 | Kind::DewOtt
 | Kind::DewGrain
-            Kind::None | Kind::Tremolo | Kind::Waveshaper | Kind::DynamicEq | Kind::Modulator => {}
+            | Kind::None | Kind::Tremolo | Kind::Waveshaper | Kind::DynamicEq | Kind::Modulator => {}
         }
     }
 
