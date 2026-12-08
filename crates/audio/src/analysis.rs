@@ -75,6 +75,7 @@ enum Kind {
     DewSperser,
 DewOtt,
 DewGrain,
+    DewFormant,
 }
 
 impl Probe {
@@ -105,6 +106,7 @@ impl Probe {
             1010 => (Kind::DewSperser, crate::dewsperser::CURVE_POINTS),
 1011 => (Kind::DewOtt, crate::dewott::METER_VALUES),
 1012 => (Kind::DewGrain, crate::dewgrain::SNAPSHOT_VALUES),
+            1013 => (Kind::DewFormant, crate::dewformant::CURVE_POINTS),
             crate::dynamic_eq::DYNAMIC_EQ => (Kind::DynamicEq, crate::dynamic_eq::BANDS),
             crate::modulator::MODULATOR => (Kind::Modulator, 1),
             _ => (Kind::None, 0),
@@ -152,7 +154,7 @@ impl Probe {
             Kind::Analyzer(analyzer) => analyzer.reset(&mut self.slab),
             Kind::DewColor | Kind::DewSperser
 | Kind::DewOtt
-| Kind::DewGrain
+| Kind::DewGrain | Kind::DewFormant
             | Kind::None | Kind::Tremolo | Kind::Waveshaper | Kind::DynamicEq | Kind::Modulator => {}
         }
     }
@@ -250,7 +252,12 @@ impl Probe {
     if let Ok(out) = slab.try_into() {
         state.grain_snapshot(out);
     }
-}          
+}       
+            (Kind::DewFormant, Processor::DewFormant(state)) => {
+    if let Ok(out) = slab.try_into() {
+        state.formant_curve(out);
+    }
+            }
             (Kind::Modulator, Processor::Modulator(state)) => slab[0] = state.signal(),
             _ => {}
         }
