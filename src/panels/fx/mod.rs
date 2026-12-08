@@ -56,6 +56,7 @@ pub(super) mod dynamic_eq;
 pub(super) mod half_time;
 pub(super) mod dewcolor;
 pub(super) mod dewgrain;
+pub(super) mod dewformant;
 pub(super) mod dewott;
 pub(super) mod dewsperser;
 pub(super) mod lemon;
