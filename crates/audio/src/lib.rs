@@ -570,12 +570,17 @@ impl AudioEffect {
     let state = dewott::DewOtt::new(sample_rate);
     (params, Processor::DewOtt(Box::new(state)))
 }
-1012 => {
-    let params = vec![1.0, 0.537, 0.5, 0.0, 0.0, 0.3, 0.5];
-    let state = dewgrain::DewGrain::new(sample_rate);
-    (params, Processor::DewGrain(Box::new(state)))
-}
-            _ => return Err(EffectError::UnsupportedEffect(id)),
+        1012 => {
+            let params = vec![1.0, 0.537, 0.5, 0.0, 0.0, 0.3, 0.5];
+            let state = dewgrain::DewGrain::new(sample_rate);
+            (params, Processor::DewGrain(Box::new(state)))
+        }
+        1013 => {
+            let params = vec![1.0, 0.0, 0.5, 0.5, 0.0, 1.0];
+            let state = dewformant::DewFormant::new(sample_rate);
+            (params, Processor::DewFormant(Box::new(state)))
+        }
+        _ => return Err(EffectError::UnsupportedEffect(id)),
         };
         let mut effect = Self {
             id,
@@ -591,11 +596,6 @@ impl AudioEffect {
         effect.reset();
         Ok(effect)
     }
-    1013 => {
-    let params = vec![1.0, 0.0, 0.5, 0.5, 0.0, 1.0];
-    let state = dewformant::DewFormant::new(sample_rate);
-    (params, Processor::DewFormant(Box::new(state)))
-}
 
     /// Module type `id` processed by `effect` ([`ExternalEffect`]), with `params` params (Enable and the effect's),
     /// all at 0 but Enable until set, and room for blocks of `max_block` frames (longer ones run in parts). Nothing
