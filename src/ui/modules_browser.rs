@@ -223,6 +223,7 @@ const SECTIONS: [(Option<&str>, &[Entry]); 7] = [
             M(1010),
             M(1011),
             M(1012),
+            M(1013),
         ],
     ),
     (Some("NOTE EFFECT"), &[M(51), M(47), M(49), M(50), M(48)]),
