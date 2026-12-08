@@ -9,6 +9,7 @@ pub mod de_esser;
 pub mod denoise;
 pub mod device;
 pub mod dewcolor;
+pub mod dewformant;
 pub mod dewgrain;
 pub mod dewott;
 pub mod dewsperser;
@@ -120,6 +121,7 @@ pub fn effect_info(id: u16) -> Option<EffectInfo> {
         1010 => ("DewSperser", 6),
 1011 => ("DewOTT", 19),
 1012 => ("DewGrain", 7),
+            1013 => ("DewFormant", 6),
         _ => return None,
     };
     Some(EffectInfo {
@@ -589,6 +591,11 @@ impl AudioEffect {
         effect.reset();
         Ok(effect)
     }
+    1013 => {
+    let params = vec![1.0, 0.0, 0.5, 0.5, 0.0, 1.0];
+    let state = dewformant::DewFormant::new(sample_rate);
+    (params, Processor::DewFormant(Box::new(state)))
+}
 
     /// Module type `id` processed by `effect` ([`ExternalEffect`]), with `params` params (Enable and the effect's),
     /// all at 0 but Enable until set, and room for blocks of `max_block` frames (longer ones run in parts). Nothing
@@ -989,6 +996,7 @@ enum Processor {
     DewSperser(Box<dewsperser::DewSperser>),
 DewOtt(Box<dewott::DewOtt>),
 DewGrain(Box<dewgrain::DewGrain>),
+    DewFormant(Box<dewformant::DewFormant>),
     Monitor,
 }
 
@@ -1099,7 +1107,17 @@ Self::DewGrain(state) => {
     state.set_feedback(params[4]);
     state.set_spread(params[5]);
     state.set_mix(params[6]);
-}     
+}
+            Self::DewFormant(state) => {
+    if (sample_rate - state.sample_rate()).abs() > 0.5 {
+        state.set_sample_rate(sample_rate);
+    }
+    state.set_vowel(params[1]);
+    state.set_shift(params[2]);
+    state.set_resonance(params[3]);
+    state.set_drive(params[4]);
+    state.set_mix(params[5]);
+    }
             Self::Monitor => {}
         }
     }
@@ -1184,6 +1202,7 @@ Self::DewGrain(state) => {
             Self::DewSperser(state) => state.process_frame(l, r),
 Self::DewOtt(state) => state.process_frame(l, r),
 Self::DewGrain(state) => state.process_frame(l, r),
+            Self::DewFormant(state) => state.process_frame(l, r),
             Self::Monitor => (l, r),
         }
     }
@@ -1247,6 +1266,7 @@ Self::DewGrain(state) => state.process_frame(l, r),
             Self::HalfTime(state) => state.reset(),
             Self::DewColor(state) => state.reset(),
             Self::DewSperser(state) => state.reset(),
+            Self::DewFormant(state) => state.reset(),
 Self::DewOtt(state) => state.reset(),
 Self::DewGrain(state) => state.reset(),
             Self::Monitor => {}
