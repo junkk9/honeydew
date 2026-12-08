@@ -16,6 +16,7 @@ mod dewcolor;
 mod dewgrain;
 mod dewott;
 mod dewsperser;
+mod dewformant;
 #[cfg(test)]
 mod inst_rows;
 #[cfg(test)]
@@ -47,6 +48,7 @@ pub use dewcolor::MODULE as DEWCOLOR;
 pub use dewgrain::MODULE as DEWGRAIN;
 pub use dewott::MODULE as DEWOTT;
 pub use dewsperser::MODULE as DEWSPERSER;
+pub use dewformant::MODULE as DEWFORMANT;
 pub(crate) use instruments::GMSYNTH_WAVESHAPES;
 /// Lemon Studio's reverb and limiter, Honeydew's own effects (`honeydew_audio::lemon`).
 pub use lemon::MODULES as LEMON_MODULES;
@@ -336,6 +338,7 @@ pub fn module_spec(id: u16) -> Option<&'static ModuleSpec> {
     &DEWSPERSER,
     &DEWOTT,
     &DEWGRAIN,
+    &DEWFORMANT,
 ])
         .find(|m| m.id == id)
 }
