@@ -732,7 +732,7 @@ pub(super) fn automation_clip(clip: &Clip, fine: bool) -> Result<Clip, EngineErr
         })
         .collect::<Result<_, _>>()?;
     Ok(playback)
-
+}
 
 pub(super) fn beat_frame(beat: f64, sample_rate: f32, tempo_bpm: f32) -> Result<u64, EngineError> {
     let frame = (beat * 60.0 * f64::from(sample_rate) / f64::from(tempo_bpm)).ceil();
@@ -741,7 +741,7 @@ pub(super) fn beat_frame(beat: f64, sample_rate: f32, tempo_bpm: f32) -> Result<
     } else {
         Err(EngineError::InvalidTiming)
     }
-
+    
 fn note_pitch_actions(
     song: &Song,
     channel: usize,
