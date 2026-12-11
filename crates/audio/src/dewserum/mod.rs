@@ -640,6 +640,7 @@ struct Voice {
     velocity: f32,
     pan: f32,
     slide: [f32; 3],
+    per_note_pitch: f32,
     age: u64,
     env1: Envelope,
     env_mod: [Envelope; 3],
@@ -683,6 +684,7 @@ impl Voice {
             velocity: 0.0,
             pan: 0.5,
             slide: [0.0; 3],
+            per_note_pitch: 0.0,
             age: 0,
             env1: Envelope::default(),
             env_mod: [Envelope::default(); 3],
@@ -757,6 +759,7 @@ impl Voice {
         self.velocity = velocity;
         self.pan = pan;
         self.slide = [0.0; 3];
+        self.per_note_pitch = 0.0;
         self.age = age;
         if was_idle || !legato_retrig_skip {
             self.env1.gate_on();
@@ -798,7 +801,7 @@ impl Voice {
             }
         }
 
-        let pre_pitch = self.current_pitch + self.slide[0usize] + c.bend;
+        let pre_pitch = self.current_pitch + self.slide[0usize] + self.per_note_pitch + c.bend;
         let inputs = ModInputs {
             lfo: self.lfo_smooth,
             env: [
@@ -853,7 +856,7 @@ impl Voice {
             self.current_pitch += (self.target_pitch - self.current_pitch) * alpha;
         }
 
-        let pitch = self.current_pitch + self.slide[0usize] + c.bend;
+        let pitch = self.current_pitch + self.slide[0usize] + self.per_note_pitch + c.bend;
 
         for o in 0..2 {
             let osc = &c.osc[o];
@@ -1552,6 +1555,16 @@ impl Instrument for DewSerum {
             voice.slide = [finite(pitch), finite(pan), finite(velocity)];
         }
     }
+    
+    fn set_note_pitch(&mut self, key: u8, semitones: f32) {
+    let semitones = if semitones.is_finite() { semitones } else { 0.0 };
+    for voice in &mut self.voices {
+        if voice.note == key && !voice.env1.is_idle() {
+            voice.per_note_pitch = semitones;
+        }
+    }
+    }
+    
 
     fn analysis(&self) -> &[f32] {
         &self.analysis_buf
