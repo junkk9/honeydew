@@ -1927,9 +1927,9 @@ impl MainScreen {
         pos2(slots.solo.right() + m.u(0.15), slots.solo.top()),
         slots.solo.size(),
     );
-    let pitch_btn = BarButton::icon(IconId::Automation)
-        .caption("PITCH")
-        .lit(input.pitch_mode);
+    let pitch_btn = BarButton::icon(IconId::Sliders)
+                .caption("PITCH")
+                .lit(input.pitch_mode);
     actions.toggle_pitch = button(ui, "PITCH", pitch_slot, pitch_btn).clicked();
         }
 
