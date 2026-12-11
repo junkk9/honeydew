@@ -2496,10 +2496,15 @@ impl HoneydewApp {
                 row_clip =
                     sample_row::current(app.song, *app.selected, &self.slots.audio_editor, show);
                 let row_slot = |key: ClipKey| key.clip(app.song)?.file.sample.as_deref();
+                                let pitch_mode = match self.nav.view {
+                    View::PianoRoll(ch) => self.slots.pitch_active(ch),
+                    _ => false,
+                };
                 let input = ScreenInput {
                     // As the view left it: the editor followed the playlist, or collapsed.
                     view: self.nav.view,
                     can_preview: current.is_some(),
+                    pitch_mode,
                     sample_row: row_clip.map(|key| sample_row::Row::of(row_slot(key))),
                     pads: views::drum_editor::pads_channel(app.song, *app.selected).is_some(),
                     ..input
@@ -2538,6 +2543,9 @@ impl HoneydewApp {
                 if let (true, View::PianoRoll(channel)) = (actions.generate, self.nav.view) {
                     (self.slots.piano_roll).open_generate(ui.ctx(), app.song, channel);
                 }
+                                if let (true, View::PianoRoll(channel)) = (actions.toggle_pitch, self.nav.view) {
+                    self.slots.toggle_pitch(channel);
+                                }
                 navs.extend(actions.nav.take());
                 actions.playhead = app.playhead;
                 actions.seek = app.seek.or(actions.seek);
