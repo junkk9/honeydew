@@ -307,6 +307,7 @@ pub struct ScreenActions {
     pub chord_notes: Vec<chord_keyboard::Note>,
     /// The chord editor's edit: strip `.0`'s chord is now `.1` (in the set in use, transposed to the key).
     pub chord_edit: Option<(usize, crate::song::chords::Chord)>,
+    pub toggle_pitch: bool,
 }
 
 /// What the playlist screen draws from, besides its own state.
@@ -351,6 +352,7 @@ pub struct ScreenInput<'a> {
     pub wheels: [f32; 2],
     /// The chord keyboard replaces the piano (kinds `Chords` and `Strum` on a notes channel), playing this.
     pub chords: Option<chord_keyboard::ChordInput<'a>>,
+    pub pitch_mode: bool,
 }
 
 /// Where views and overlays go this frame: the bands of [`band_layout`] across the screen.
@@ -1919,6 +1921,16 @@ impl MainScreen {
             let caption = if on { "" } else { "SOLO CLIP" };
             let solo = BarButton::icon(IconId::SoloClip).caption(caption).lit(on);
             actions.preview = button(ui, "SOLO CLIP", slots.solo, solo).clicked();
+        }
+        if matches!(input.view, View::PianoRoll(_)) {
+    let pitch_slot = Rect::from_min_size(
+        pos2(slots.solo.right() + m.u(0.15), slots.solo.top()),
+        slots.solo.size(),
+    );
+    let pitch_btn = BarButton::icon(IconId::Automation)
+        .caption("PITCH")
+        .lit(input.pitch_mode);
+    actions.toggle_pitch = button(ui, "PITCH", pitch_slot, pitch_btn).clicked();
         }
 
         // Right: Undo and Redo always, greyed and deaf while there is nothing to step; the meters; ↘.
