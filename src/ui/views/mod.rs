@@ -632,6 +632,19 @@ impl Slots {
         let roll = self.piano_roll.rolls.get(&channel)?;
         Some((roll.lane, roll.clip_id?))
     }
+    pub fn pitch_active(&self, channel: usize) -> bool {
+    self.piano_roll
+        .rolls
+        .get(&channel)
+        .is_some_and(|r| r.pitch_edit.active)
+}
+
+pub fn toggle_pitch(&mut self, channel: usize) {
+    if let Some(roll) = self.piano_roll.rolls.get_mut(&channel) {
+        roll.pitch_edit.active = !roll.pitch_edit.active;
+        roll.pitch_edit.reset_gesture();
+    }
+}
 
     /// Draws `view` in the editor area; the playlist is drawn by the playlist screen instead.
     pub fn view(&mut self, view: View, ui: &mut egui::Ui, app: &mut AppCtx) -> Option<Nav> {
