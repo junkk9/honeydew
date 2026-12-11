@@ -234,12 +234,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Generate temporary signing key
-        run: |
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/honeydew-release.jks" \
-            -keyalg RSA -keysize 2048 -validity 10000 -alias honeydew \
-            -storepass android123 -keypass android123 \
-            -dname "CN=DewSerum, OU=Dev, O=DewSerum, L=Unknown, S=Unknown, C=US"
+      - name: Restore signing key
+        run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/honeydew-release.jks"
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
