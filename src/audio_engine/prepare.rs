@@ -741,7 +741,7 @@ pub(super) fn beat_frame(beat: f64, sample_rate: f32, tempo_bpm: f32) -> Result<
     } else {
         Err(EngineError::InvalidTiming)
     }
-    
+}
 fn note_pitch_actions(
     song: &Song,
     channel: usize,
