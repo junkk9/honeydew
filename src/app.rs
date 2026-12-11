@@ -2341,6 +2341,7 @@ impl HoneydewApp {
                     history: (self.history.can_undo(), self.history.can_redo()),
                     preview: self.preview,
                     can_preview: false,
+                    pitch_mode: false,
                     scale_name: scale_name.as_deref(),
                     sample_row: None,
                     pads: false,
