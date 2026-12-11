@@ -79,6 +79,11 @@ pub(super) enum Action {
         pan: f32,
         velocity: f32,
     },
+
+    NotePitch {
+    key: u8,
+    semitones: f32,
+},
     /// An envelope step sets audio clip slot `pad`'s param `index` (Level, Pan, Speed). By pad, not by slot id: a
     /// `CLSm`'s `LINk` id is ignored and given anew on load, so no −id names a clip slot.
     ClipParam {
@@ -209,6 +214,9 @@ pub(super) fn actions(
                 tempo_bpm,
                 &mut actions,
             )?;
+        }
+        if !instruments.is_empty() {
+    note_pitch_actions(song, channel, end_beat, sample_rate, tempo_bpm, &mut actions)?;
         }
     }
     actions.sort_by_key(|action| action.frame);
@@ -724,7 +732,7 @@ pub(super) fn automation_clip(clip: &Clip, fine: bool) -> Result<Clip, EngineErr
         })
         .collect::<Result<_, _>>()?;
     Ok(playback)
-}
+
 
 pub(super) fn beat_frame(beat: f64, sample_rate: f32, tempo_bpm: f32) -> Result<u64, EngineError> {
     let frame = (beat * 60.0 * f64::from(sample_rate) / f64::from(tempo_bpm)).ceil();
@@ -733,6 +741,80 @@ pub(super) fn beat_frame(beat: f64, sample_rate: f32, tempo_bpm: f32) -> Result<
     } else {
         Err(EngineError::InvalidTiming)
     }
+
+fn note_pitch_actions(
+    song: &Song,
+    channel: usize,
+    end_beat: f64,
+    sample_rate: f32,
+    tempo_bpm: f32,
+    actions: &mut Vec<ScheduledAction>,
+) -> Result<(), EngineError> {
+    let ppq = f64::from(PPQ);
+    let end_tick = (end_beat * ppq).ceil() as u64;
+    for lane in song.channels[channel]
+        .lanes
+        .iter()
+        .filter(|l| l.kind == LaneKind::Notes)
+    {
+        for clip in playing_clips(lane) {
+            if clip.file.note_pitches.is_empty() {
+                continue;
+            }
+            let cut = f64::from(clip.start_tick) + clip.visible_ticks();
+            for (start_tick, event) in clip.events_in_song_range(0, end_tick) {
+                let Event::Note {
+                    pos,
+                    len_beats,
+                    key,
+                    slide,
+                    ..
+                } = *event
+                else {
+                    continue;
+                };
+                if slide || !len_beats.is_finite() || len_beats <= 0.0 {
+                    continue;
+                }
+                let Some((_, _, curve)) = clip
+                    .file
+                    .note_pitches
+                    .iter()
+                    .find(|(p, k, _)| *p == pos && *k == key)
+                else {
+                    continue;
+                };
+                if curve.is_flat() {
+                    continue;
+                }
+                let total_ticks = (len_beats * ppq).round().max(1.0) as u64;
+                let kept_ticks = total_ticks
+                    .min((cut - start_tick as f64).ceil().max(0.0) as u64);
+                let step = 2_u64;
+                let mut k = 0_u64;
+                while k <= kept_ticks {
+                    let u = (k as f32 / total_ticks as f32).clamp(0.0, 1.0);
+                    let elapsed_beats = k as f32 / PPQ as f32;
+                    let semitones = if k == kept_ticks {
+                        0.0
+                    } else {
+                        curve.evaluate(u, elapsed_beats)
+                    };
+                    let tick = start_tick + k;
+                    actions.push(ScheduledAction {
+                        frame: beat_frame(tick as f64 / ppq, sample_rate, tempo_bpm)?,
+                        channel,
+                        action: Action::NotePitch { key, semitones },
+                    });
+                    if k == kept_ticks {
+                        break;
+                    }
+                    k = (k + step).min(kept_ticks);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
