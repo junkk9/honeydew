@@ -777,7 +777,11 @@ impl PianoRoll {
             (color, opts.key_names.then_some(opts.middle_c_is_c4)),
             cx,
         );
-        let pitch_edited = pitch_edit::show_overlay(
+    
+        // The playhead line's slot: over the notes, under their handles, the marquee and the floating row.
+        let line_slot = grid_painter.add(egui::Shape::Noop);
+        self.paint_selection(&grid_painter, &g, events, cx);
+let pitch_edited = pitch_edit::show_overlay(
     ui,
     &grid_painter,
     grid,
@@ -789,10 +793,6 @@ impl PianoRoll {
 if let Some(final_edit) = pitch_edited {
     edited(&mut actions, final_edit);
 }
-    
-        // The playhead line's slot: over the notes, under their handles, the marquee and the floating row.
-        let line_slot = grid_painter.add(egui::Shape::Noop);
-        self.paint_selection(&grid_painter, &g, events, cx);
         #[cfg(any(target_arch = "wasm32", test))]
         crate::app::live::piano_roll(
             ui,
