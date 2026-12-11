@@ -9,6 +9,7 @@ mod file;
 mod lane;
 pub mod plugin;
 pub mod points;
+pub mod note_pitch;
 mod rack;
 pub mod scales;
 mod tempo;
@@ -29,6 +30,7 @@ pub use section::Section;
 pub use tempo::{
     AUTOMATION_TEMPO_RANGE, TEMPO_PARAM, TEMPO_RANGE, TEMPO_TARGET, automated_tempo, tempo_value,
 };
+pub use note_pitch::{NotePitch, PitchNode, PitchWave};
 
 /// Ticks per beat of event positions and clip start ticks.
 pub const PPQ: u32 = 128;
