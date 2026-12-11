@@ -788,6 +788,16 @@ impl SongAudioEngine {
                         module.instrument.set_slide(pitch, pan, velocity);
                     }
                 }
+                Action::NotePitch { key, semitones } => {
+    let modules = self
+        .instruments
+        .get_mut(event.channel)
+        .into_iter()
+        .flatten();
+    for (_, module) in modules.filter(|(_, module)| module.hears(key)) {
+        module.instrument.set_note_pitch(key, semitones);
+    }
+                }
             }
             let instruments = &self.instruments;
             let (keys, pads, input) = (&mut self.held, &mut self.held_pads, &mut self.held_keys);
