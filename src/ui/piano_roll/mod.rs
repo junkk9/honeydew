@@ -136,6 +136,7 @@ mod compose;
 mod generate;
 mod humanize;
 pub(crate) mod notes;
+pub(crate) mod pitch_edit;
 
 use std::hash::{BuildHasher, RandomState};
 
@@ -334,6 +335,7 @@ pub struct PianoRoll {
     menu: Option<Menu>,
     /// The time range on the ruler.
     pub(crate) region: RangeSelect,
+    pub(crate) pitch_edit: pitch_edit::PitchEditState,
     /// The graph lane ([`graph_lane`]): its item, size and tab; and its drag: the clip's events at the drag's start,
     /// and whether the drag has reported an edit (its end then closes it, even with the notes back as they were).
     pub(crate) graph: GraphLane,
@@ -495,6 +497,7 @@ impl PianoRoll {
             gesture: Gesture::Idle,
             menu: None,
             region: RangeSelect::default(),
+            pitch_edit: pitch_edit::PitchEditState::default(),
             graph: GraphLane::default(),
             graph_drag: None,
             value_snap: [ValueSnap::OFF; 2],
@@ -730,8 +733,10 @@ impl PianoRoll {
         }
         let response = ui.interact(grid, id.with("grid"), Sense::click_and_drag());
         crate::ui::focus::register(ui, id.with("grid"), grid, crate::ui::focus::Kind::Container);
-        self.grid_input(ui, &response, grid, m, song, &mut actions);
-        let g = self.geom(grid.min, u);
+        if !self.pitch_edit.active {
+    self.grid_input(ui, &response, grid, m, song, &mut actions);
+}
+       let g = self.geom(grid.min, u);
 
         // The grid and what lies on it: a take being recorded as it shows live.
         let live = (self.clip(song).filter(|_| self.recording))
@@ -772,6 +777,19 @@ impl PianoRoll {
             (color, opts.key_names.then_some(opts.middle_c_is_c4)),
             cx,
         );
+        let pitch_edited = pitch_edit::show_overlay(
+    ui,
+    &grid_painter,
+    grid,
+    &g,
+    self.clip_mut(song),
+    &mut self.pitch_edit,
+    cx,
+);
+if let Some(final_edit) = pitch_edited {
+    edited(&mut actions, final_edit);
+}
+    
         // The playhead line's slot: over the notes, under their handles, the marquee and the floating row.
         let line_slot = grid_painter.add(egui::Shape::Noop);
         self.paint_selection(&grid_painter, &g, events, cx);
