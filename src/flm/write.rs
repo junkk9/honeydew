@@ -600,6 +600,28 @@ fn write_clip(
             Ok(())
         })?;
     }
+        // Honeydew's per-note pitch envelopes (`HDPt`), skipped as unknown by FL Studio Mobile.
+    if kind == LaneKind::Notes && !clip.file.note_pitches.is_empty() {
+        writer.chunk(*b"HDPt", |writer| {
+            writer.u16(clip.file.note_pitches.len() as u16)?;
+            for (pos, key, curve) in &clip.file.note_pitches {
+                writer.u32(*pos)?;
+                writer.u8(*key)?;
+                writer.u8(curve.wave as u8)?;
+                writer.f32(curve.depth)?;
+                writer.u8(curve.sync_idx as u8)?;
+                writer.f32(curve.ramp)?;
+                writer.f32(curve.ramp_curve)?;
+                writer.u8(curve.nodes.len() as u8)?;
+                for n in &curve.nodes {
+                    writer.f32(n.t)?;
+                    writer.f32(n.semitones)?;
+                    writer.f32(n.tension)?;
+                }
+            }
+            Ok(())
+        })?;
+    }
     write_raw(writer, &clip.file.unknown_chunks)
 }
 
