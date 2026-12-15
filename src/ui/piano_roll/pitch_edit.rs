@@ -17,7 +17,8 @@ pub struct PitchEditState {
     pub active: bool,
     pub target: Option<(u32, u8)>,
     pub drag: Option<PitchDrag>,
-    pub last_tap: Option<(usize, f64)>,
+    pub last_node_tap: Option<(usize, f64)>,
+pub last_empty_tap: Option<(Pos2, f64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,7 +214,8 @@ pub fn show_overlay(
             .map(|(i, _)| i);
 
         if let Some(idx) = hit_node {
-            if let Some((last_idx, last_t)) = state.last_tap
+            state.last_empty_tap = None;
+            if let Some((last_idx, last_t)) = state.last_node_tap
                 && last_idx == idx
                 && (now - last_t) < 0.32
                 && idx > 0
@@ -236,17 +238,26 @@ pub fn show_overlay(
             .filter(|(_, pt)| pt.distance(p) <= hit_r)
         {
             state.drag = Some(PitchDrag::Tension(seg_idx));
-        } else if note_rect.expand2(vec2(0.0, g.row_h * 4.0)).contains(p)
+                } else if note_rect.expand2(vec2(0.0, g.row_h * 4.0)).contains(p)
             && p.x >= note_rect.left()
             && p.x <= note_rect.right()
         {
-            let t = ((p.x - note_rect.left()) / note_rect.width().max(1.0)).clamp(0.03, 0.97);
-            let st = (((note_rect.center().y - p.y) / (g.row_h * 6.0)) * PITCH_RANGE_ST)
-                .clamp(-PITCH_RANGE_ST, PITCH_RANGE_ST);
-            let c = ensure_pitch(clip, target_pos, target_key);
-            if let Some(new_idx) = c.add_node(t, st) {
-                state.drag = Some(PitchDrag::Node(new_idx));
-                edited = Some(false);
+            state.last_node_tap = None;
+            if let Some((last_p, last_t)) = state.last_empty_tap
+                && last_p.distance(p) <= hit_r * 1.4
+                && (now - last_t) < 0.35
+            {
+                let t = ((p.x - note_rect.left()) / note_rect.width().max(1.0)).clamp(0.03, 0.97);
+                let st = (((note_rect.center().y - p.y) / (g.row_h * 6.0)) * PITCH_RANGE_ST)
+                    .clamp(-PITCH_RANGE_ST, PITCH_RANGE_ST);
+                let c = ensure_pitch(clip, target_pos, target_key);
+                if let Some(new_idx) = c.add_node(t, st) {
+                    state.drag = Some(PitchDrag::Node(new_idx));
+                    edited = Some(false);
+                }
+                state.last_empty_tap = None;
+            } else {
+                state.last_empty_tap = Some((p, now));
             }
         } else {
             for ev in &clip.events {
