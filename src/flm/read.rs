@@ -1137,6 +1137,10 @@ impl Reader {
                     self.charge(2 * child.payload.len(), &child.path)?;
                     clip.file.shapes = shapes(child.payload);
                 }
+                b"HDPt" if kind == LaneKind::Notes => {
+                 self.charge(2 * child.payload.len(), &child.path)?;
+                 clip.file.note_pitches = decode_note_pitches(child.payload);
+                             }
                 b"CLSm" => {
                     let (_, mut sample) = self.slot(&child)?;
                     *next_slot = (*next_slot + 1).min(MAX_ID);
@@ -1170,6 +1174,55 @@ fn shapes(payload: &[u8]) -> Vec<(u32, Shape)> {
     shapes
 }
 
+fn decode_note_pitches(payload: &[u8]) -> Vec<(u32, u8, crate::song::NotePitch)> {
+    use crate::song::note_pitch::{PitchNode, PitchWave};
+    let mut r = Cursor::new(payload, "");
+    let Ok(count) = r.u16() else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(usize::from(count).min(payload.len() / 16));
+    for _ in 0..count {
+        let (Ok(pos), Ok(key), Ok(wave_b), Ok(depth), Ok(sync_b), Ok(ramp), Ok(ramp_curve), Ok(n_len)) = (
+            r.u32(),
+            r.u8(),
+            r.u8(),
+            r.f32(),
+            r.u8(),
+            r.f32(),
+            r.f32(),
+            r.u8(),
+        ) else {
+            break;
+        };
+        let mut nodes = Vec::with_capacity(usize::from(n_len).min(8));
+        for _ in 0..n_len {
+            let (Ok(t), Ok(semitones), Ok(tension)) = (r.f32(), r.f32(), r.f32()) else {
+                return out;
+            };
+            nodes.push(PitchNode {
+                t: t.clamp(0.0, 1.0),
+                semitones: semitones.clamp(-48.0, 48.0),
+                tension: tension.clamp(-1.0, 1.0),
+            });
+        }
+        if nodes.len() >= 2 {
+            let wave = *PitchWave::ALL.get(usize::from(wave_b)).unwrap_or(&PitchWave::Off);
+            out.push((
+                pos,
+                key,
+                crate::song::NotePitch {
+                    nodes,
+                    wave,
+                    depth: if depth.is_finite() { depth.clamp(-24.0, 24.0) } else { 0.0 },
+                    sync_idx: usize::from(sync_b).min(4),
+                    ramp: if ramp.is_finite() { ramp.clamp(0.0, 1.0) } else { 0.0 },
+                    ramp_curve: if ramp_curve.is_finite() { ramp_curve.clamp(-1.0, 1.0) } else { 0.0 },
+                },
+            ));
+        }
+    }
+    out
+}
 /// `HEAD`; returns @354, the next channel id, `None` when absent (legacy routing).
 fn head(chunk: &Chunk<'_>, song: &mut Song) -> Result<Option<i32>, FlmError> {
     if chunk.payload.len() < 328 {
