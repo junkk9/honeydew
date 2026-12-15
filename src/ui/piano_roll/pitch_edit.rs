@@ -225,10 +225,10 @@ pub fn show_overlay(
                 if c.remove_node(idx) {
                     edited = Some(true);
                 }
-                state.last_tap = None;
+                                state.last_node_tap = None;
                 state.drag = None;
             } else {
-                state.last_tap = Some((idx, now));
+                state.last_node_tap = Some((idx, now));
                 state.drag = Some(PitchDrag::Node(idx));
             }
         } else if let Some((seg_idx, _)) = tension_pts
