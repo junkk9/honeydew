@@ -218,7 +218,7 @@ pub fn read_rack(
 /// `Ok` when module `type_id` may carry the `CSTM` `payload` (the allowed modules, their minimum sizes, DirectWave's
 /// magic and ZONE sizes). The writer checks the same.
 pub(super) fn check_cstm(type_id: u16, payload: &[u8], path: &str) -> Result<(), FlmError> {
-    if !matches!(type_id, 1 | 2 | 16 | 24 | 25 | 26 | 33 | 39 | 45 | 52 | 1008..=1013) {
+    if !matches!(type_id, 1 | 2 | 16 | 24 | 25 | 26 | 33 | 39 | 45 | 52 | 53..=100 | 1000..=2000) {
         return Err(FlmError::new(path, FlmErrorKind::BadValue));
     }
     let minimum = match type_id {
