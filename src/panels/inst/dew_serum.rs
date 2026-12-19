@@ -87,7 +87,6 @@ const OSC_SMP_TRACK_P: [usize; 3] = [
     param::OSC_B_PITCH_TRACK,
     param::OSC_C_PITCH_TRACK,
 ];
-
 pub fn wire(module: &mut ModuleInstance, state: &mut PanelState) {
     for osc in 0..3 {
         let base_id = 10000 + (osc as u32) * 10000;
@@ -102,10 +101,7 @@ pub fn wire(module: &mut ModuleInstance, state: &mut PanelState) {
                 let (ContentPath::Shorthand { relative: text, .. } | ContentPath::Plain(text)) = p;
                 Some(Path::new(&text).file_stem()?.to_string_lossy().into_owned())
             });
-        state.texts.insert(
-            base_id + 53,
-            smp_name.unwrap_or_else(|| "Load Sample".to_owned()),
-        );
+        state.texts.insert(base_id + 53, smp_name.unwrap_or_default());
     }
 
     if state.tab == 0 {
@@ -155,23 +151,26 @@ pub fn custom_picked(module: &ModuleInstance, changed: &[i32]) -> bool {
 }
 
 pub fn panel() -> Option<Panel> {
-    Some(Panel::new(vstack([
-        tabs(100, TABS).h(Size::U(1.25)),
+    Some(Panel::new(
         vstack([
-            list(1005, OSC_SUB_TABS, Bar::Bottom).h(Size::U(1.1)),
-            osc_page(0, 10000, draw_wave_a).show(Show::Setting(1005, 0)),
-            osc_page(1, 20000, draw_wave_b).show(Show::Setting(1005, 1)),
-            osc_page(2, 30000, draw_wave_c).show(Show::Setting(1005, 2)),
+            tabs(100, TABS).h(Size::U(1.3)),
+            vstack([
+                list(1005, OSC_SUB_TABS, Bar::Bottom).h(Size::U(1.2)),
+                osc_page(0, 10000, draw_wave_a).show(Show::Setting(1005, 0)),
+                osc_page(1, 20000, draw_wave_b).show(Show::Setting(1005, 1)),
+                osc_page(2, 30000, draw_wave_c).show(Show::Setting(1005, 2)),
+            ])
+            .show(Show::Tab(0)),
+            sub_noise_page().show(Show::Tab(1)),
+            filter_page().show(Show::Tab(2)),
+            env_page().show(Show::Tab(3)),
+            lfo_page().show(Show::Tab(4)),
+            matrix_page().show(Show::Tab(5)),
+            fx_page().show(Show::Tab(6)),
+            master_page().show(Show::Tab(7)),
         ])
-        .show(Show::Tab(0)),
-        sub_noise_page().show(Show::Tab(1)),
-        filter_page().show(Show::Tab(2)),
-        env_page().show(Show::Tab(3)),
-        lfo_page().show(Show::Tab(4)),
-        matrix_page().show(Show::Tab(5)),
-        fx_page().show(Show::Tab(6)),
-        master_page().show(Show::Tab(7)),
-    ])))
+        .h(Size::U(18.2)),
+    ))
 }
 
 fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
@@ -181,53 +180,58 @@ fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
     let top_bar = hstack([
         list(id_base + 40, "Wavetable · Sampler", Bar::Bottom)
             .p(mode_p)
-            .w(Size::U(4.4)),
-        hstack([
-            spinner(id_base + 50, "Table")
-                .p(OSC_TABLE_P[osc])
-                .items_per_column(5),
-            text(id_base + 51, "")
-                .font(FontSize::Pt10)
-                .align(Align2::LEFT_CENTER)
-                .ink(Ink::Channel),
-        ])
-        .show(Show::Item(mode_p, 0)),
-        hstack([
-            spinner(id_base + 52, "Sample")
-                .picker()
-                .w(Size::U(5.5)),
-            text(id_base + 53, "Load Sample")
-                .font(FontSize::Pt10)
-                .align(Align2::LEFT_CENTER)
-                .ink(Ink::Channel),
-        ])
-        .show(Show::Item(mode_p, 1)),
+            .w(Size::U(4.6)),
+        spinner(id_base + 50, "Table")
+            .p(OSC_TABLE_P[osc])
+            .items_per_column(5)
+            .show(Show::Item(mode_p, 0)),
+        text(id_base + 51, "")
+            .font(FontSize::Pt10)
+            .align(Align2::LEFT_CENTER)
+            .ink(Ink::Channel)
+            .show(Show::Item(mode_p, 0)),
+        text(id_base + 53, "")
+            .font(FontSize::Pt10)
+            .align(Align2::LEFT_CENTER)
+            .ink(Ink::Channel)
+            .show(Show::Item(mode_p, 1)),
     ])
-    .h(Size::U(1.4));
+    .h(Size::U(1.5));
 
     let wt_mid = hstack([
         display(id_base + 100)
             .margins(0.15, 0.15, 0.15, 0.15)
-            .w(Size::Flex(1.5))
+            .w(Size::Flex(1.6))
             .draw(draw_fn),
         knob(id_base + 200, "WT Pos").p(base + param::WT_POS),
         knob(id_base + 300, "Level").p(base + param::LEVEL),
     ])
-    .h(Size::U(4.1))
+    .h(Size::U(4.6))
     .show(Show::Item(mode_p, 0));
 
     let smp_mid = hstack([
         display(id_base + 101)
             .margins(0.15, 0.15, 0.15, 0.15)
-            .w(Size::Flex(1.5))
+            .w(Size::Flex(1.6))
+            .picker()
             .draw(draw_fn),
         knob(id_base + 201, "Start").p(OSC_SMP_START_P[osc]),
         knob(id_base + 301, "Level").p(base + param::LEVEL),
     ])
-    .h(Size::U(4.1))
+    .h(Size::U(4.6))
     .show(Show::Item(mode_p, 1));
 
-    let mut wt_controls = vec![
+    let row_pitch_phase = hstack([
+        knob(id_base + 400, "Pitch").p(base + param::PITCH),
+        knob(id_base + 500, "Fine").p(base + param::FINE),
+        spinner(id_base + 600, "Unison").p(base + param::UNISON),
+        knob(id_base + 610, "Phase").p(OSC_PHASE_P[osc]),
+        knob(id_base + 620, "Ph Rand").p(OSC_PHASE_RAND_P[osc]),
+        knob(id_base + 630, "Uni Ph").p(OSC_UNI_PHASE_P[osc]),
+    ])
+    .h(Size::U(4.4));
+
+    let mut wt_row_items = vec![
         knob(id_base + 650, "Sync").p(OSC_SYNC_P[osc]),
         spinner(id_base + 660, "Warp Mode")
             .p(OSC_WARP_MODE_P[osc])
@@ -235,33 +239,29 @@ fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
         knob(id_base + 670, "Warp").p(OSC_WARP_P[osc]),
     ];
     if let Some(fm) = OSC_FM_P[osc] {
-        let lbl = if osc == 0 { "FM <- B" } else { "FM <- B" };
-        wt_controls.push(knob(id_base + 680, lbl).p(fm));
+        wt_row_items.push(knob(id_base + 680, "FM <- B").p(fm));
     }
+    wt_row_items.push(v_slider(id_base + 700, "Detune").p(base + param::DETUNE));
+    wt_row_items.push(v_slider(id_base + 800, "Blend").p(base + param::BLEND));
+    wt_row_items.push(v_slider(id_base + 900, "Width").p(base + param::WIDTH));
+    let wt_row = hstack(wt_row_items)
+        .h(Size::U(4.8))
+        .show(Show::Item(mode_p, 0));
 
-    let smp_controls = hstack([
+    let smp_row = hstack([
         toggle(id_base + 690, "Loop").p(OSC_SMP_LOOP_P[osc]),
         toggle(id_base + 691, "Reverse").p(OSC_SMP_REV_P[osc]),
         toggle(id_base + 692, "Pitch Track").p(OSC_SMP_TRACK_P[osc]),
+        v_slider(id_base + 701, "Detune").p(base + param::DETUNE),
+        v_slider(id_base + 801, "Blend").p(base + param::BLEND),
+        v_slider(id_base + 901, "Width").p(base + param::WIDTH),
     ])
+    .h(Size::U(4.8))
     .show(Show::Item(mode_p, 1));
 
-    let bottom = hstack([
-        knob(id_base + 400, "Pitch").p(base + param::PITCH),
-        knob(id_base + 500, "Fine").p(base + param::FINE),
-        spinner(id_base + 600, "Unison").p(base + param::UNISON),
-        knob(id_base + 610, "Phase").p(OSC_PHASE_P[osc]),
-        knob(id_base + 620, "Ph Rand").p(OSC_PHASE_RAND_P[osc]),
-        knob(id_base + 630, "Uni Ph").p(OSC_UNI_PHASE_P[osc]),
-        hstack(wt_controls).show(Show::Item(mode_p, 0)),
-        smp_controls,
-        v_slider(id_base + 700, "Detune").p(base + param::DETUNE),
-        v_slider(id_base + 800, "Blend").p(base + param::BLEND),
-        v_slider(id_base + 900, "Width").p(base + param::WIDTH),
-    ]);
-
-    vstack([top_bar, wt_mid, smp_mid, bottom])
+    vstack([top_bar, wt_mid, smp_mid, row_pitch_phase, wt_row, smp_row])
 }
+
 fn sub_noise_page() -> Part {
     vstack([
         hstack([
@@ -884,7 +884,7 @@ fn draw_filter_curve_for(
         let w2 = w * w;
         let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
 
-                                let mag = match kind {
+                                        let mag = match kind {
             FilterKind::Lp12 => 1.0 / denom,
             FilterKind::Lp24 => (1.0 / denom).powi(2),
             FilterKind::Hp12 => w2 / denom,
@@ -893,9 +893,26 @@ fn draw_filter_curve_for(
             FilterKind::Bp24 => ((w / q) / denom).powi(2),
             FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
             FilterKind::Comb => 0.35 + (0.25 + 0.72 * res) * (PI * f / fc).cos().abs(),
-            FilterKind::Formant => 0.4 + 0.6 * (PI * f / fc).sin().abs(),
-            FilterKind::Allpass => 0.7 + 0.3 * res,
-            FilterKind::Phaser => 0.5 + (0.25 + 0.5 * res) * (PI * f / fc).sin().abs(),
+            FilterKind::Formant => {
+                let mut sum = 0.08f32;
+                let fq = 3.0 + 9.0 * res;
+                for (mult, weight) in [(1.0f32, 1.0f32), (2.15, 0.8), (3.4, 0.55)] {
+                    let wf = (f / (fc * mult)).max(1e-4);
+                    let wf2 = wf * wf;
+                    let df = ((1.0 - wf2).powi(2) + (wf / fq).powi(2)).sqrt().max(1e-4);
+                    sum += weight * ((wf / fq) / df);
+                }
+                sum
+            }
+            FilterKind::Allpass => {
+                let phase_shift = (-2.0 * (w / q).atan2(1.0 - w2)) / PI;
+                1.0 + 0.55 * (0.25 + 0.75 * res) * phase_shift
+            }
+            FilterKind::Phaser => {
+                let oct = (f / fc).max(1e-4).log2();
+                let notches = (oct * PI * 1.5).cos().abs();
+                (1.0 - (0.35 + 0.6 * res) * (1.0 - notches)).max(0.08)
+            }
         };
 
         let db = (20.0 * mag.max(1e-3).log10() + drive * 6.0).clamp(-36.0, 24.0);
@@ -1045,7 +1062,8 @@ fn draw_lfo_editor(
     let count = curve.len();
 
     let resp = ui.interact(r, id, Sense::click_and_drag());
-    let drag_id = id.with("drag_pt");
+    let drag_pt_id = id.with("drag_pt");
+    let drag_seg_id = id.with("drag_seg");
     let tap_id = id.with("last_tap");
 
     let to_screen = |x: f32, y: f32| {
@@ -1063,62 +1081,137 @@ fn draw_lfo_editor(
 
     if resp.drag_started() || resp.clicked() {
         if let Some(p) = resp.interact_pointer_pos() {
-            let hit = (0..count).min_by(|&a, &b| {
-                let (ax, ay) = curve.point(a);
-                let (bx, by) = curve.point(b);
-                to_screen(ax, ay)
-                    .distance(p)
-                    .total_cmp(&to_screen(bx, by).distance(p))
-            });
-            let hit_idx = hit.filter(|&i| {
-                let (px0, py0) = curve.point(i);
-                to_screen(px0, py0).distance(p) <= cx.m.u(0.45)
-            });
+            let hit_pt = (0..count)
+                .min_by(|&a, &b| {
+                    let (ax, ay) = curve.point(a);
+                    let (bx, by) = curve.point(b);
+                    to_screen(ax, ay)
+                        .distance(p)
+                        .total_cmp(&to_screen(bx, by).distance(p))
+                })
+                .filter(|&i| {
+                    let (px0, py0) = curve.point(i);
+                    to_screen(px0, py0).distance(p) <= cx.m.u(0.42)
+                });
+
+            let hit_seg = if hit_pt.is_none() && count >= 2 {
+                (0..count - 1)
+                    .min_by(|&a, &b| {
+                        let mx_a = 0.5 * (curve.point(a).0 + curve.point(a + 1).0);
+                        let mx_b = 0.5 * (curve.point(b).0 + curve.point(b + 1).0);
+                        to_screen(mx_a, curve.value(mx_a))
+                            .distance(p)
+                            .total_cmp(&to_screen(mx_b, curve.value(mx_b)).distance(p))
+                    })
+                    .filter(|&s| {
+                        let mx = 0.5 * (curve.point(s).0 + curve.point(s + 1).0);
+                        to_screen(mx, curve.value(mx)).distance(p) <= cx.m.u(0.42)
+                    })
+            } else {
+                None
+            };
+
             let now = ui.input(|i| i.time);
             let prev: Option<(Pos2, f64)> = ui.data(|d| d.get_temp(tap_id));
             let is_double =
                 prev.is_some_and(|(pp, pt)| pp.distance(p) <= cx.m.u(0.5) && (now - pt) < 0.35);
 
-                        if is_double {
+            if is_double {
                 ui.data_mut(|d| d.remove::<(Pos2, f64)>(tap_id));
-                let mut pts: Vec<(f32, f32)> = (0..count).map(|k| curve.point(k)).collect();
-                if let Some(idx) = hit_idx {
-                    if idx > 0 && idx + 1 < pts.len() {
+                if let Some(idx) = hit_pt {
+                    if idx > 0 && idx + 1 < count {
+                        let mut raw = curve.to_params();
+                        let mut pts: Vec<(f32, f32, f32)> = (0..count)
+                            .map(|k| {
+                                let (px0, py0) = curve.point(k);
+                                let cv = raw.get(1 + k * 3 + 2).copied().unwrap_or(0.5);
+                                (px0, py0, cv)
+                            })
+                            .collect();
                         pts.remove(idx);
+                        raw.fill(0.0);
+                        raw[0] = (pts.len().saturating_sub(2) as f32 / (MAX_POINTS - 2) as f32)
+                            .clamp(0.0, 1.0);
+                        for (k, &(px0, py0, cv)) in pts.iter().enumerate() {
+                            raw[1 + k * 3] = px0;
+                            raw[1 + k * 3 + 1] = py0;
+                            raw[1 + k * 3 + 2] = cv;
+                        }
+                        curve = LfoCurve::from_params(&raw);
                     }
-                } else if pts.len() < MAX_POINTS {
+                } else if let Some(seg) = hit_seg {
+                    let mut raw = curve.to_params();
+                    if 1 + seg * 3 + 2 < raw.len() {
+                        raw[1 + seg * 3 + 2] = 0.5;
+                        curve = LfoCurve::from_params(&raw);
+                    }
+                } else if count < MAX_POINTS {
                     let (nx, ny) = from_screen(p);
-                    pts.push((nx, ny));
+                    let old_raw = curve.to_params();
+                    let mut pts: Vec<(f32, f32, f32)> = (0..count)
+                        .map(|k| {
+                            let (px0, py0) = curve.point(k);
+                            let cv = old_raw.get(1 + k * 3 + 2).copied().unwrap_or(0.5);
+                            (px0, py0, cv)
+                        })
+                        .collect();
+                    pts.push((nx, ny, 0.5));
                     pts.sort_by(|a, b| a.0.total_cmp(&b.0));
-                }
-                let mut raw = [0.0f32; CURVE_PARAMS];
-                raw[0] = (pts.len().saturating_sub(2) as f32 / (MAX_POINTS - 2) as f32).clamp(0.0, 1.0);
-                for (k, &(px0, py0)) in pts.iter().enumerate() {
-                    if 1 + k * 3 + 2 < CURVE_PARAMS {
-                        raw[1 + k * 3] = px0;
-                        raw[1 + k * 3 + 1] = py0;
-                        raw[1 + k * 3 + 2] = 0.5;
+                    let mut raw = [0.0f32; CURVE_PARAMS];
+                    raw[0] = (pts.len().saturating_sub(2) as f32 / (MAX_POINTS - 2) as f32)
+                        .clamp(0.0, 1.0);
+                    for (k, &(px0, py0, cv)) in pts.iter().enumerate() {
+                        if 1 + k * 3 + 2 < CURVE_PARAMS {
+                            raw[1 + k * 3] = px0;
+                            raw[1 + k * 3 + 1] = py0;
+                            raw[1 + k * 3 + 2] = cv;
+                        }
                     }
+                    curve = LfoCurve::from_params(&raw);
                 }
-                curve = LfoCurve::from_params(&raw);
             } else {
                 ui.data_mut(|d| d.insert_temp(tap_id, (p, now)));
-                if let Some(idx) = hit_idx {
-                    ui.data_mut(|d| d.insert_temp(drag_id, idx));
+                if let Some(idx) = hit_pt {
+                    ui.data_mut(|d| d.insert_temp(drag_pt_id, idx));
+                } else if let Some(seg) = hit_seg {
+                    ui.data_mut(|d| d.insert_temp(drag_seg_id, seg));
                 }
             }
         }
     }
 
     if resp.dragged() {
-        let dragged: Option<usize> = ui.data(|d| d.get_temp(drag_id));
-        if let (Some(idx), Some(p)) = (dragged, resp.interact_pointer_pos()) {
+        let dragged_pt: Option<usize> = ui.data(|d| d.get_temp(drag_pt_id));
+        let dragged_seg: Option<usize> = ui.data(|d| d.get_temp(drag_seg_id));
+        if let Some(p) = resp.interact_pointer_pos() {
             let (nx, ny) = from_screen(p);
-            curve.move_point(idx, nx, ny);
+            if let Some(idx) = dragged_pt {
+                curve.move_point(idx, nx, ny);
+            } else if let Some(seg) = dragged_seg {
+                let (x0, y0) = curve.point(seg);
+                let (x1, y1) = curve.point(seg + 1);
+                let dy = y1 - y0;
+                if dy.abs() > 1e-4 && x1 > x0 {
+                    let frac = ((ny - y0) / dy).clamp(0.02, 0.98);
+                    let tension = if dy > 0.0 {
+                        (1.0 - frac).clamp(0.0, 1.0)
+                    } else {
+                        frac.clamp(0.0, 1.0)
+                    };
+                    let mut raw = curve.to_params();
+                    if 1 + seg * 3 + 2 < raw.len() {
+                        raw[1 + seg * 3 + 2] = tension;
+                        curve = LfoCurve::from_params(&raw);
+                    }
+                }
+            }
         }
     }
     if resp.drag_stopped() {
-        ui.data_mut(|d| d.remove::<usize>(drag_id));
+        ui.data_mut(|d| {
+            d.remove::<usize>(drag_pt_id);
+            d.remove::<usize>(drag_seg_id);
+        });
     }
 
     let encoded = curve.to_params();
@@ -1136,10 +1229,15 @@ fn draw_lfo_editor(
         line.push(to_screen(t, y));
     }
     painter.add(Shape::line(line, Stroke::new(2.0 * px, ink)));
+    for s in 0..curve.len().saturating_sub(1) {
+        let mx = 0.5 * (curve.point(s).0 + curve.point(s + 1).0);
+        let mid_pt = to_screen(mx, curve.value(mx));
+        painter.circle_filled(mid_pt, 3.3 * px, ink.gamma_multiply(0.45));
+    }
     for i in 0..curve.len() {
         let (px0, py0) = curve.point(i);
         let pt = to_screen(px0, py0);
-        painter.circle_filled(pt, 4.0 * px, ink);
+        painter.circle_filled(pt, 4.2 * px, ink);
     }
     changed
 }
