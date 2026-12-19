@@ -203,44 +203,41 @@ fn path_cstm(
         };
         return sf2d.write(previous);
     }
-        if type_id == DEW_SERUM {
+            if type_id == DEW_SERUM {
         let previous = previous.unwrap_or_default();
-        let mut wta = None;
-        let mut wtb = None;
+        let mut slots: [Option<Vec<u8>>; 6] = std::array::from_fn(|_| None);
+        let tags: [[u8; 4]; 6] = [*b"WTA ", *b"WTB ", *b"WTC ", *b"SMA ", *b"SMB ", *b"SMC "];
         let mut kept = Vec::new();
         for c in ChunkIter::new(previous, "CSTM").map_while(Result::ok) {
-            if c.id == *b"WTA " {
-                wta = Some(c.payload.to_vec());
-            } else if c.id == *b"WTB " {
-                wtb = Some(c.payload.to_vec());
+            if let Some(pos) = tags.iter().position(|t| *t == c.id) {
+                slots[pos] = Some(c.payload.to_vec());
             } else {
                 kept.push((c.id, c.payload.to_vec()));
             }
         }
-        let mut writer = ChunkWriter::default();
-        // Flag chunk `WTOS` (byte 0: 0 = OSC A, 1 = OSC B) tells which oscillator opened the picker.
-        let target_b = kept
+        // Flag chunk `WTOS` (byte 0: 0..=2 osc A/B/C, byte 1: 0 = wavetable, 1 = sampler).
+        let wtos = kept
             .iter()
             .find(|(id, _)| id == b"WTOS")
-            .and_then(|(_, p)| p.first().copied())
-            .unwrap_or(0)
-            == 1;
-        if target_b {
-            writer.chunk(*b"WTB ", |w| w.content_path32(path))?;
-            if let Some(a) = wta {
-                writer.chunk(*b"WTA ", |w| w.raw(&a))?;
-            }
-        } else {
-            writer.chunk(*b"WTA ", |w| w.content_path32(path))?;
-            if let Some(b) = wtb {
-                writer.chunk(*b"WTB ", |w| w.raw(&b))?;
+            .map(|(_, p)| p.as_slice())
+            .unwrap_or(&[]);
+        let osc_idx = usize::from(wtos.first().copied().unwrap_or(0)).min(2);
+        let is_sampler = wtos.get(1).copied().unwrap_or(0) == 1;
+        let target_slot = osc_idx + if is_sampler { 3 } else { 0 };
+
+        let mut writer = ChunkWriter::default();
+        for (idx, tag) in tags.iter().enumerate() {
+            if idx == target_slot {
+                writer.chunk(*tag, |w| w.content_path32(path))?;
+            } else if let Some(data) = &slots[idx] {
+                writer.chunk(*tag, |w| w.raw(data))?;
             }
         }
         for (id, payload) in &kept {
             writer.chunk(*id, |w| w.raw(payload))?;
         }
         return Ok(writer.into_bytes());
-        }
+    }
     let dw = type_id == DW_SAMPLER;
     let (magic, id): (&[u8], _) = if dw {
         (b"10WD", *b"PATh")
