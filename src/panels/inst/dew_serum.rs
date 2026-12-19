@@ -1042,6 +1042,7 @@ fn draw_lfo_editor(
         return changed;
     }
     let mut curve = LfoCurve::from_params(&module.params[at..at + CURVE_PARAMS]);
+    let count = curve.len();
 
     let resp = ui.interact(r, id, Sense::click_and_drag());
     let drag_id = id.with("drag_pt");
@@ -1062,25 +1063,41 @@ fn draw_lfo_editor(
 
     if resp.drag_started() || resp.clicked() {
         if let Some(p) = resp.interact_pointer_pos() {
-            let hit = (0..curve.count).min_by(|&a, &b| {
-                let da = to_screen(curve.points[a].x, curve.points[a].y).distance(p);
-                let db = to_screen(curve.points[b].x, curve.points[b].y).distance(p);
-                da.total_cmp(&db)
+            let hit = (0..count).min_by(|&a, &b| {
+                let (ax, ay) = curve.point(a);
+                let (bx, by) = curve.point(b);
+                to_screen(ax, ay)
+                    .distance(p)
+                    .total_cmp(&to_screen(bx, by).distance(p))
             });
             let hit_idx = hit.filter(|&i| {
-                to_screen(curve.points[i].x, curve.points[i].y).distance(p) <= cx.m.u(0.45)
+                let (px0, py0) = curve.point(i);
+                to_screen(px0, py0).distance(p) <= cx.m.u(0.45)
             });
             let now = ui.input(|i| i.time);
             let prev: Option<(Pos2, f64)> = ui.data(|d| d.get_temp(tap_id));
-            let is_double = prev.is_some_and(|(pp, pt)| pp.distance(p) <= cx.m.u(0.5) && (now - pt) < 0.35);
+            let is_double =
+                prev.is_some_and(|(pp, pt)| pp.distance(p) <= cx.m.u(0.5) && (now - pt) < 0.35);
 
             if is_double {
                 ui.data_mut(|d| d.remove::<(Pos2, f64)>(tap_id));
                 if let Some(idx) = hit_idx {
-                    if idx > 0 && idx + 1 < curve.count {
-                        curve.remove_point(idx);
+                    if idx > 0 && idx + 1 < count {
+                        let keep: Vec<(f32, f32)> = (0..count)
+                            .filter(|&k| k != idx)
+                            .map(|k| curve.point(k))
+                            .collect();
+                        let mut rebuilt = LfoCurve::from_params(&[0.0; CURVE_PARAMS]);
+                        for (k, &(kx, ky)) in keep.iter().enumerate() {
+                            if k < rebuilt.len() {
+                                rebuilt.move_point(k, kx, ky);
+                            } else {
+                                rebuilt.add_point(kx, ky);
+                            }
+                        }
+                        curve = rebuilt;
                     }
-                } else if curve.count < MAX_POINTS {
+                } else if count < MAX_POINTS {
                     let (nx, ny) = from_screen(p);
                     curve.add_point(nx, ny);
                 }
@@ -1094,10 +1111,8 @@ fn draw_lfo_editor(
     }
 
     if resp.dragged() {
-        if let (Some(idx), Some(p)) = (
-            ui.data::<usize>(|d| d.get_temp(drag_id)),
-            resp.interact_pointer_pos(),
-        ) {
+        let dragged: Option<usize> = ui.data(|d| d.get_temp(drag_id));
+        if let (Some(idx), Some(p)) = (dragged, resp.interact_pointer_pos()) {
             let (nx, ny) = from_screen(p);
             curve.move_point(idx, nx, ny);
         }
@@ -1117,12 +1132,13 @@ fn draw_lfo_editor(
     let mut line = Vec::with_capacity(97);
     for i in 0..=96 {
         let t = i as f32 / 96.0;
-        let y = curve.evaluate(t);
+        let y = curve.value(t);
         line.push(to_screen(t, y));
     }
     painter.add(Shape::line(line, Stroke::new(2.0 * px, ink)));
-    for i in 0..curve.count {
-        let pt = to_screen(curve.points[i].x, curve.points[i].y);
+    for i in 0..curve.len() {
+        let (px0, py0) = curve.point(i);
+        let pt = to_screen(px0, py0);
         painter.circle_filled(pt, 4.0 * px, ink);
     }
     changed
