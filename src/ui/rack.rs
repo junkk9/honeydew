@@ -2533,11 +2533,12 @@ impl RackPanel {
                 .flags
                 .insert(soundfont_player::TWO_ROWS, usize::from(two_rows));
         }
-        if module.type_id == three_osc::TYPE_ID {
-            three_osc::wire(module, state);
-                 if module.type_id == crate::panels::inst::dew_serum::TYPE_ID {
+             if module.type_id == three_osc::TYPE_ID {
+         three_osc::wire(module, state);
+     }
+     if module.type_id == crate::panels::inst::dew_serum::TYPE_ID {
          crate::panels::inst::dew_serum::wire(module, state);
-                 }
+     }
         }
         if module.type_id == slicer::TYPE_ID {
             slicer::wire(module, state);
@@ -2605,6 +2606,9 @@ impl RackPanel {
             edits.sample = asked;
             edits.auto = slicer::auto_pressed(state, &shown.settings);
         }
+     if crate::panels::inst::dew_serum::sample_picked(ui, module) {
+         edits.sample = true;
+     }
         if soundfont {
             let fonts = &self.soundfonts;
             edits.press =
