@@ -1079,28 +1079,28 @@ fn draw_lfo_editor(
             let is_double =
                 prev.is_some_and(|(pp, pt)| pp.distance(p) <= cx.m.u(0.5) && (now - pt) < 0.35);
 
-            if is_double {
+                        if is_double {
                 ui.data_mut(|d| d.remove::<(Pos2, f64)>(tap_id));
+                let mut pts: Vec<(f32, f32)> = (0..count).map(|k| curve.point(k)).collect();
                 if let Some(idx) = hit_idx {
-                    if idx > 0 && idx + 1 < count {
-                        let keep: Vec<(f32, f32)> = (0..count)
-                            .filter(|&k| k != idx)
-                            .map(|k| curve.point(k))
-                            .collect();
-                        let mut rebuilt = LfoCurve::from_params(&[0.0; CURVE_PARAMS]);
-                        for (k, &(kx, ky)) in keep.iter().enumerate() {
-                            if k < rebuilt.len() {
-                                rebuilt.move_point(k, kx, ky);
-                            } else {
-                                rebuilt.add_point(kx, ky);
-                            }
-                        }
-                        curve = rebuilt;
+                    if idx > 0 && idx + 1 < pts.len() {
+                        pts.remove(idx);
                     }
-                } else if count < MAX_POINTS {
+                } else if pts.len() < MAX_POINTS {
                     let (nx, ny) = from_screen(p);
-                    curve.add_point(nx, ny);
+                    pts.push((nx, ny));
+                    pts.sort_by(|a, b| a.0.total_cmp(&b.0));
                 }
+                let mut raw = [0.0f32; CURVE_PARAMS];
+                raw[0] = (pts.len().saturating_sub(2) as f32 / (MAX_POINTS - 2) as f32).clamp(0.0, 1.0);
+                for (k, &(px0, py0)) in pts.iter().enumerate() {
+                    if 1 + k * 3 + 2 < CURVE_PARAMS {
+                        raw[1 + k * 3] = px0;
+                        raw[1 + k * 3 + 1] = py0;
+                        raw[1 + k * 3 + 2] = 0.5;
+                    }
+                }
+                curve = LfoCurve::from_params(&raw);
             } else {
                 ui.data_mut(|d| d.insert_temp(tap_id, (p, now)));
                 if let Some(idx) = hit_idx {
