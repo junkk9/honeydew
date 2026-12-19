@@ -149,6 +149,11 @@ pub fn custom_picked(module: &ModuleInstance, changed: &[i32]) -> bool {
     }
     false
 }
+pub fn sample_picked(ui: &Ui, module: &ModuleInstance) -> bool {
+    module.type_id == TYPE_ID
+        && ui.data_mut(|d| d.remove_temp::<bool>(Id::new(("ds_smp_clicked", module.instance_id))))
+            .unwrap_or(false)
+}
 
 pub fn panel() -> Option<Panel> {
     Some(Panel::new(
@@ -213,7 +218,6 @@ fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
         display(id_base + 101)
             .margins(0.15, 0.15, 0.15, 0.15)
             .w(Size::Flex(1.6))
-            .picker()
             .draw(draw_fn),
         knob(id_base + 201, "Start").p(OSC_SMP_START_P[osc]),
         knob(id_base + 301, "Level").p(base + param::LEVEL),
@@ -726,6 +730,9 @@ fn draw_wave_for(
             font,
             colors.text.to_color32().gamma_multiply(0.85),
         );
+        if ui.interact(r, ui.id().with(("ds_smp_pick", osc)), Sense::click()).clicked() {
+    ui.data_mut(|d| d.insert_temp(Id::new(("ds_smp_clicked", module.instance_id)), true));
+        }
         return;
     }
 
