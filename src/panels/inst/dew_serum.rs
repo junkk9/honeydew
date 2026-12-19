@@ -884,19 +884,19 @@ fn draw_filter_curve_for(
         let w2 = w * w;
         let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
 
-                        let mag = match f_kind {
-                    FilterKind::Lp12 => 1.0 / denom,
-                    FilterKind::Lp24 => (1.0 / denom).powi(2),
-                    FilterKind::Hp12 => w2 / denom,
-                    FilterKind::Hp24 => (w2 / denom).powi(2),
-                    FilterKind::Bp12 => (w / q) / denom,
-                    FilterKind::Bp24 => ((w / q) / denom).powi(2),
-                    FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
-                    FilterKind::Comb => 0.35 + (0.25 + 0.72 * p2) * (PI * f / fc).cos().abs(),
-                    FilterKind::Formant => 0.4 + 0.6 * (PI * f / fc).sin().abs(),
-                    FilterKind::Allpass => 0.7 + 0.3 * p2,
-                    FilterKind::Phaser => 0.5 + (0.25 + 0.5 * p2) * (PI * f / fc).sin().abs(),
-                };
+                                let mag = match kind {
+            FilterKind::Lp12 => 1.0 / denom,
+            FilterKind::Lp24 => (1.0 / denom).powi(2),
+            FilterKind::Hp12 => w2 / denom,
+            FilterKind::Hp24 => (w2 / denom).powi(2),
+            FilterKind::Bp12 => (w / q) / denom,
+            FilterKind::Bp24 => ((w / q) / denom).powi(2),
+            FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
+            FilterKind::Comb => 0.35 + (0.25 + 0.72 * res) * (PI * f / fc).cos().abs(),
+            FilterKind::Formant => 0.4 + 0.6 * (PI * f / fc).sin().abs(),
+            FilterKind::Allpass => 0.7 + 0.3 * res,
+            FilterKind::Phaser => 0.5 + (0.25 + 0.5 * res) * (PI * f / fc).sin().abs(),
+        };
 
         let db = (20.0 * mag.max(1e-3).log10() + drive * 6.0).clamp(-36.0, 24.0);
         let norm_y = ((db + 36.0) / 60.0).clamp(0.0, 1.0);
@@ -922,3 +922,360 @@ fn draw_filter_curve_for(
         ui.ctx().request_repaint();
     }
 }
+
+fn draw_env_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_env_for(ui, cx, r, m, 0, ink);
+    Vec::new()
+}
+fn draw_env_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_env_for(ui, cx, r, m, 1, ink);
+    Vec::new()
+}
+fn draw_env_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_env_for(ui, cx, r, m, 2, ink);
+    Vec::new()
+}
+fn draw_env_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_env_for(ui, cx, r, m, 3, ink);
+    Vec::new()
+}
+
+fn draw_env_for(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, env: usize, ink: Color32) {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
+
+    let inner = r.shrink(8.0 * px);
+    if inner.width() <= 4.0 || inner.height() <= 4.0 {
+        return;
+    }
+
+    let at = param::env_at(env);
+    let a = module.params.get(at).copied().unwrap_or(0.1).clamp(0.0, 1.0);
+    let d = module.params.get(at + 1).copied().unwrap_or(0.3).clamp(0.0, 1.0);
+    let s = module.params.get(at + 2).copied().unwrap_or(0.7).clamp(0.0, 1.0);
+    let rel = module.params.get(at + 3).copied().unwrap_or(0.3).clamp(0.0, 1.0);
+
+    let w_a = 0.04 + 0.26 * a;
+    let w_d = 0.04 + 0.26 * d;
+    let w_hold = 0.14;
+    let w_r = 0.04 + 0.26 * rel;
+    let total = (w_a + w_d + w_hold + w_r).max(1e-4);
+
+    let x0 = inner.left();
+    let x1 = x0 + inner.width() * (w_a / total);
+    let x2 = x1 + inner.width() * (w_d / total);
+    let x3 = x2 + inner.width() * (w_hold / total);
+    let x4 = inner.right();
+
+    let y_bot = inner.bottom();
+    let y_top = inner.top();
+    let y_sus = y_bot - s * inner.height();
+
+    let pts = vec![
+        pos2(x0, y_bot),
+        pos2(x1, y_top),
+        pos2(x2, y_sus),
+        pos2(x3, y_sus),
+        pos2(x4, y_bot),
+    ];
+    painter.add(Shape::line(pts.clone(), Stroke::new(2.0 * px, ink)));
+    for pt in &pts[1..4] {
+        painter.circle_filled(*pt, 3.5 * px, ink);
+    }
+}
+
+fn draw_lfo_0(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 0, ink)
+}
+fn draw_lfo_1(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 1, ink)
+}
+fn draw_lfo_2(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 2, ink)
+}
+fn draw_lfo_3(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 3, ink)
+}
+fn draw_lfo_4(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 4, ink)
+}
+fn draw_lfo_5(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 5, ink)
+}
+fn draw_lfo_6(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 6, ink)
+}
+fn draw_lfo_7(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_editor(ui, cx, id, r, m, 7, ink)
+}
+
+fn draw_lfo_editor(
+    ui: &mut Ui,
+    cx: &UiCtx,
+    id: Id,
+    r: Rect,
+    module: &mut ModuleInstance,
+    lfo_idx: usize,
+    ink: Color32,
+) -> Vec<usize> {
+    let mut changed = Vec::new();
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
+
+    let inner = r.shrink(8.0 * px);
+    if inner.width() <= 6.0 || inner.height() <= 6.0 {
+        return changed;
+    }
+
+    let grid = Stroke::new(px, colors.background.to_color32());
+    for g in [0.25, 0.5, 0.75] {
+        painter.hline(inner.x_range(), inner.top() + g * inner.height(), grid);
+        painter.vline(inner.left() + g * inner.width(), inner.y_range(), grid);
+    }
+
+    let at = param::curve_at(lfo_idx);
+    if at + CURVE_PARAMS > module.params.len() {
+        return changed;
+    }
+    let mut curve = LfoCurve::from_params(&module.params[at..at + CURVE_PARAMS]);
+
+    let resp = ui.interact(r, id, Sense::click_and_drag());
+    let drag_id = id.with("drag_pt");
+    let tap_id = id.with("last_tap");
+
+    let to_screen = |x: f32, y: f32| {
+        pos2(
+            inner.left() + x.clamp(0.0, 1.0) * inner.width(),
+            inner.bottom() - y.clamp(0.0, 1.0) * inner.height(),
+        )
+    };
+    let from_screen = |p: Pos2| {
+        (
+            ((p.x - inner.left()) / inner.width()).clamp(0.0, 1.0),
+            ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0),
+        )
+    };
+
+    if resp.drag_started() || resp.clicked() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            let hit = (0..curve.count).min_by(|&a, &b| {
+                let da = to_screen(curve.points[a].x, curve.points[a].y).distance(p);
+                let db = to_screen(curve.points[b].x, curve.points[b].y).distance(p);
+                da.total_cmp(&db)
+            });
+            let hit_idx = hit.filter(|&i| {
+                to_screen(curve.points[i].x, curve.points[i].y).distance(p) <= cx.m.u(0.45)
+            });
+            let now = ui.input(|i| i.time);
+            let prev: Option<(Pos2, f64)> = ui.data(|d| d.get_temp(tap_id));
+            let is_double = prev.is_some_and(|(pp, pt)| pp.distance(p) <= cx.m.u(0.5) && (now - pt) < 0.35);
+
+            if is_double {
+                ui.data_mut(|d| d.remove::<(Pos2, f64)>(tap_id));
+                if let Some(idx) = hit_idx {
+                    if idx > 0 && idx + 1 < curve.count {
+                        curve.remove_point(idx);
+                    }
+                } else if curve.count < MAX_POINTS {
+                    let (nx, ny) = from_screen(p);
+                    curve.add_point(nx, ny);
+                }
+            } else {
+                ui.data_mut(|d| d.insert_temp(tap_id, (p, now)));
+                if let Some(idx) = hit_idx {
+                    ui.data_mut(|d| d.insert_temp(drag_id, idx));
+                }
+            }
+        }
+    }
+
+    if resp.dragged() {
+        if let (Some(idx), Some(p)) = (
+            ui.data::<usize>(|d| d.get_temp(drag_id)),
+            resp.interact_pointer_pos(),
+        ) {
+            let (nx, ny) = from_screen(p);
+            curve.move_point(idx, nx, ny);
+        }
+    }
+    if resp.drag_stopped() {
+        ui.data_mut(|d| d.remove::<usize>(drag_id));
+    }
+
+    let encoded = curve.to_params();
+    for (k, val) in encoded.into_iter().enumerate() {
+        if (module.params[at + k] - val).abs() > 1e-6 {
+            module.params[at + k] = val;
+            changed.push(at + k);
+        }
+    }
+
+    let mut line = Vec::with_capacity(97);
+    for i in 0..=96 {
+        let t = i as f32 / 96.0;
+        let y = curve.evaluate(t);
+        line.push(to_screen(t, y));
+    }
+    painter.add(Shape::line(line, Stroke::new(2.0 * px, ink)));
+    for i in 0..curve.count {
+        let pt = to_screen(curve.points[i].x, curve.points[i].y);
+        painter.circle_filled(pt, 4.0 * px, ink);
+    }
+    changed
+}
+
+fn swap_fx_slots(module: &mut ModuleInstance, a: usize, b: usize) -> Vec<usize> {
+    let mut changed = Vec::new();
+    let pa = param::fx_at(a);
+    let pb = param::fx_at(b);
+    if pa + 11 > module.params.len() || pb + 11 > module.params.len() {
+        return changed;
+    }
+    for k in 0..11 {
+        let va = module.params[pa + k];
+        let vb = module.params[pb + k];
+        if (va - vb).abs() > 1e-6 {
+            module.params[pa + k] = vb;
+            module.params[pb + k] = va;
+            changed.push(pa + k);
+            changed.push(pb + k);
+        }
+    }
+    changed
+}
+
+fn draw_fx_swap(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, module: &mut ModuleInstance, slot: usize, ink: Color32) -> Vec<usize> {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    let inner = r.shrink(3.0 * px);
+    painter.rect_filled(inner, 3.0 * px, colors.control_fill.to_color32());
+    let font = cx.m.font_id(FontSize::Pt8);
+    let arrow = if slot == 0 { "↓" } else if slot == 11 { "↑" } else { "↕" };
+    painter.text(inner.center(), Align2::CENTER_CENTER, arrow, font, ink);
+    let resp = ui.interact(inner, id, Sense::click());
+    if resp.clicked() {
+        let target = if slot + 1 < 12 { slot + 1 } else { slot.saturating_sub(1) };
+        return swap_fx_slots(module, slot, target);
+    }
+    Vec::new()
+}
+
+macro_rules! fx_swap_fns {
+    ($($slot:expr => $fn_name:ident),* $(,)?) => {
+        $(fn $fn_name(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+            draw_fx_swap(ui, cx, id, r, m, $slot, ink)
+        })*
+    };
+}
+
+fx_swap_fns!(
+    0 => draw_fx_swap_0, 1 => draw_fx_swap_1, 2 => draw_fx_swap_2, 3 => draw_fx_swap_3,
+    4 => draw_fx_swap_4, 5 => draw_fx_swap_5, 6 => draw_fx_swap_6, 7 => draw_fx_swap_7,
+    8 => draw_fx_swap_8, 9 => draw_fx_swap_9, 10 => draw_fx_swap_10, 11 => draw_fx_swap_11,
+);
+
+fn draw_fx_frame(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, slot: usize, ink: Color32) {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    let at = param::fx_at(slot);
+    let active = module.params.get(at + FX_ON).copied().unwrap_or(0.0) >= 0.5;
+    let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
+    let fill = if active && !matches!(kind, FxKind::Empty) {
+        colors.control_fill.to_color32().gamma_multiply(0.55)
+    } else {
+        colors.control_fill.to_color32().gamma_multiply(0.25)
+    };
+    painter.rect_filled(r, 4.0 * px, fill);
+    if active && !matches!(kind, FxKind::Empty) {
+        painter.rect_stroke(
+            r,
+            4.0 * px,
+            Stroke::new(px, ink.gamma_multiply(0.35)),
+            eframe::egui::StrokeKind::Inside,
+        );
+    }
+}
+
+macro_rules! fx_frame_fns {
+    ($($slot:expr => $fn_name:ident),* $(,)?) => {
+        $(fn $fn_name(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+            draw_fx_frame(ui, cx, r, m, $slot, ink);
+            Vec::new()
+        })*
+    };
+}
+
+fx_frame_fns!(
+    0 => draw_fx_frame_0, 1 => draw_fx_frame_1, 2 => draw_fx_frame_2, 3 => draw_fx_frame_3,
+    4 => draw_fx_frame_4, 5 => draw_fx_frame_5, 6 => draw_fx_frame_6, 7 => draw_fx_frame_7,
+    8 => draw_fx_frame_8, 9 => draw_fx_frame_9, 10 => draw_fx_frame_10, 11 => draw_fx_frame_11,
+);
+
+fn draw_fx_graph(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, module: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
+    let inner = r.shrink(6.0 * px);
+    if inner.width() <= 4.0 || inner.height() <= 4.0 {
+        return Vec::new();
+    }
+    let steps = 96usize;
+    let mut pts = Vec::with_capacity(steps);
+    for i in 0..steps {
+        let t = i as f32 / (steps - 1) as f32;
+        let f = 20.0 * 2.0f32.powf(10.0 * t);
+        let mut gain = 1.0f32;
+        for slot in 0..12 {
+            let at = param::fx_at(slot);
+            if module.params.get(at + FX_ON).copied().unwrap_or(0.0) < 0.5 {
+                continue;
+            }
+            let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
+            if matches!(kind, FxKind::Filter) {
+                let sub = module.params.get(at + FX_SUB).copied().unwrap_or(0.0);
+                let p1 = module.params.get(at + FX_P1).copied().unwrap_or(0.5);
+                let p2 = module.params.get(at + FX_P2).copied().unwrap_or(0.2);
+                let mix = module.params.get(at + FX_MIX).copied().unwrap_or(1.0);
+                let f_kind = FilterKind::from_param(sub);
+                let fc = 20.0 * 2.0f32.powf(10.0 * p1);
+                let q = 0.5 * 20.0f32.powf(p2);
+                let w = (f / fc).max(1e-4);
+                let w2 = w * w;
+                let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
+                let mag = match f_kind {
+                    FilterKind::Lp12 => 1.0 / denom,
+                    FilterKind::Lp24 => (1.0 / denom).powi(2),
+                    FilterKind::Hp12 => w2 / denom,
+                    FilterKind::Hp24 => (w2 / denom).powi(2),
+                    FilterKind::Bp12 => (w / q) / denom,
+                    FilterKind::Bp24 => ((w / q) / denom).powi(2),
+                    FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
+                    FilterKind::Comb => 0.35 + (0.25 + 0.72 * p2) * (PI * f / fc).cos().abs(),
+                    FilterKind::Formant => 0.4 + 0.6 * (PI * f / fc).sin().abs(),
+                    FilterKind::Allpass => 0.7 + 0.3 * p2,
+                    FilterKind::Phaser => 0.5 + (0.25 + 0.5 * p2) * (PI * f / fc).sin().abs(),
+                };
+                gain *= 1.0 - mix + mix * mag;
+            }
+        }
+        let db = (20.0 * gain.max(1e-3).log10()).clamp(-24.0, 24.0);
+        let norm_y = ((db + 24.0) / 48.0).clamp(0.0, 1.0);
+        pts.push(pos2(inner.left() + t * inner.width(), inner.bottom() - norm_y * inner.height()));
+    }
+    painter.add(Shape::line(pts, Stroke::new(1.8 * px, ink)));
+    Vec::new()
+}
+
+#[cfg(test)]
+pub(super) const REFERENCE: Reference = Reference {
+    content: (16.0, 16.0),
+    rects: &[],
+};
+
