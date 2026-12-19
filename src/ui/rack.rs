@@ -2539,7 +2539,6 @@ impl RackPanel {
      if module.type_id == crate::panels::inst::dew_serum::TYPE_ID {
          crate::panels::inst::dew_serum::wire(module, state);
      }
-        }
         if module.type_id == slicer::TYPE_ID {
             slicer::wire(module, state);
         }
