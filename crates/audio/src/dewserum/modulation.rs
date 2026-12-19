@@ -678,9 +678,22 @@ pub enum ModDest {
     Fx10P1, Fx10P2, Fx10P3, Fx10P4, Fx10P5, Fx10P6, Fx10P7, Fx10Mix,
     Fx11P1, Fx11P2, Fx11P3, Fx11P4, Fx11P5, Fx11P6, Fx11P7, Fx11Mix,
     Fx12P1, Fx12P2, Fx12P3, Fx12P4, Fx12P5, Fx12P6, Fx12P7, Fx12Mix,
+    // DewSerum 2 additions (124..=135)
+    OscCWtPos,
+    OscCPitch,
+    OscCLevel,
+    OscCDetune,
+    OscCSync,
+    OscCWarp,
+    OscCFm,
+    OscASampleStart,
+    OscBSampleStart,
+    OscCSampleStart,
+    Filter2Cutoff,
+    Filter2Resonance,
 }
 
-pub const DEST_COUNT: usize = 124;
+pub const DEST_COUNT: usize = 136;
 
 impl ModDest {
     pub const ALL: [ModDest; DEST_COUNT] = [
@@ -724,6 +737,18 @@ impl ModDest {
         Self::Fx10P1, Self::Fx10P2, Self::Fx10P3, Self::Fx10P4, Self::Fx10P5, Self::Fx10P6, Self::Fx10P7, Self::Fx10Mix,
         Self::Fx11P1, Self::Fx11P2, Self::Fx11P3, Self::Fx11P4, Self::Fx11P5, Self::Fx11P6, Self::Fx11P7, Self::Fx11Mix,
         Self::Fx12P1, Self::Fx12P2, Self::Fx12P3, Self::Fx12P4, Self::Fx12P5, Self::Fx12P6, Self::Fx12P7, Self::Fx12Mix,
+        Self::OscCWtPos,
+        Self::OscCPitch,
+        Self::OscCLevel,
+        Self::OscCDetune,
+        Self::OscCSync,
+        Self::OscCWarp,
+        Self::OscCFm,
+        Self::OscASampleStart,
+        Self::OscBSampleStart,
+        Self::OscCSampleStart,
+        Self::Filter2Cutoff,
+        Self::Filter2Resonance,
     ];
 
     pub const NAMES: [&'static str; DEST_COUNT] = [
@@ -745,6 +770,9 @@ impl ModDest {
         "FX 10 P1", "FX 10 P2", "FX 10 P3", "FX 10 P4", "FX 10 P5", "FX 10 P6", "FX 10 P7", "FX 10 Mix",
         "FX 11 P1", "FX 11 P2", "FX 11 P3", "FX 11 P4", "FX 11 P5", "FX 11 P6", "FX 11 P7", "FX 11 Mix",
         "FX 12 P1", "FX 12 P2", "FX 12 P3", "FX 12 P4", "FX 12 P5", "FX 12 P6", "FX 12 P7", "FX 12 Mix",
+        "C WT Pos", "C Pitch", "C Level", "C Detune", "C Sync", "C Warp", "C FM Depth",
+        "A Sample Start", "B Sample Start", "C Sample Start",
+        "Filter 2 Cutoff", "Filter 2 Res",
     ];
 
     pub fn from_param(v: f32) -> Self {
@@ -758,8 +786,8 @@ impl ModDest {
     pub fn scale(self) -> f32 {
         match self {
             Self::None => 0.0,
-            Self::Cutoff => 5.0,
-            Self::OscAPitch | Self::OscBPitch => 12.0,
+            Self::Cutoff | Self::Filter2Cutoff => 5.0,
+            Self::OscAPitch | Self::OscBPitch | Self::OscCPitch => 12.0,
             _ => 1.0,
         }
     }
