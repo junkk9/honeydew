@@ -122,6 +122,57 @@ impl WarpMode {
 }
 
 #[inline]
+pub fn apply_warp(phase: u32, mode: WarpMode, amount: f32) -> u32 {
+    if matches!(mode, WarpMode::Off | WarpMode::FmSub) || amount <= 1e-4 {
+        return phase;
+    }
+    let p = (phase as f32) * (1.0 / 4_294_967_296.0);
+    let a = amount.clamp(0.0, 0.98);
+    let warped = match mode {
+        WarpMode::Off | WarpMode::FmSub => p,
+        WarpMode::BendPlus => {
+            let pivot = 0.5 * (1.0 - 0.85 * a);
+            if p < pivot { 0.5 * (p / pivot.max(1e-4)) } else { 0.5 + 0.5 * ((p - pivot) / (1.0 - pivot).max(1e-4)) }
+        }
+        WarpMode::BendMinus => {
+            let pivot = 0.5 * (1.0 + 0.85 * a);
+            if p < pivot { 0.5 * (p / pivot.max(1e-4)) } else { 0.5 + 0.5 * ((p - pivot) / (1.0 - pivot).max(1e-4)) }
+        }
+        WarpMode::BendBipolar => {
+            let k = 1.0 + 3.0 * a;
+            let s = (p * std::f32::consts::TAU).sin() * (0.14 * a);
+            (p + s * k * 0.35).rem_euclid(1.0)
+        }
+        WarpMode::Pwm => {
+            let duty = (0.5 * (1.0 - 0.9 * a)).max(0.02);
+            if p < duty { 0.5 * (p / duty) } else { 0.5 + 0.5 * ((p - duty) / (1.0 - duty)) }
+        }
+        WarpMode::Mirror => {
+            let fold = 1.0 + 3.0 * a;
+            let x = (p * fold) % 2.0;
+            if x <= 1.0 { x } else { 2.0 - x }
+        }
+        WarpMode::Pd => {
+            let knee = (0.5 * (1.0 - 0.92 * a)).max(0.01);
+            if p < knee { 0.5 * (p / knee) } else { 0.5 + 0.5 * ((p - knee) / (1.0 - knee)) }
+        }
+        WarpMode::Quantize => {
+            let steps = (64.0 * (1.0 - 0.92 * a)).max(3.0);
+            (p * steps).floor() / steps
+        }
+        WarpMode::Remap1 => {
+            let m = 1.0 + 4.0 * a;
+            (p + 0.12 * a * (p * std::f32::consts::TAU * m).sin()).rem_euclid(1.0)
+        }
+        WarpMode::Remap2 => {
+            let p2 = (p * 2.0) % 1.0;
+            let shape = if p < 0.5 { p2 * p2 } else { 1.0 - (1.0 - p2) * (1.0 - p2) };
+            p * (1.0 - a) + shape * a
+        }
+    };
+    (warped.clamp(0.0, 0.999_999) * 4_294_967_296.0) as u32
+}
+
 pub fn apply_warp_with_sub(phase: u32, mode: WarpMode, amount: f32, sub_sample: f32) -> u32 {
     if matches!(mode, WarpMode::FmSub) {
         if amount <= 1e-4 {
@@ -912,7 +963,7 @@ impl Voice {
                 let osc = &c.osc[o];
                 let len = samples[o].as_ref().map_or(0, |s| s.len()) as f64;
                 let start_frame = if len > 1.0 {
-                    let s_norm = osc.sample_start.clamp(0.0, 0.999);
+                    let s_norm = f64::from(osc.sample_start.clamp(0.0, 0.999));
                     if osc.sample_reverse {
                         ((1.0 - s_norm) * (len - 1.0)).max(0.0)
                     } else {
