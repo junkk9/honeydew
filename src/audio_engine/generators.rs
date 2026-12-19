@@ -131,11 +131,11 @@ fn dew_serum(
 ) -> DewSerum {
     let mut synth = DewSerum::new(sample_rate);
     module.file.custom_data.hash(origin);
-    for osc in 0..2 {
+    for osc in 0..3 {
         let table = super::samples::dewserum_table_path(module, osc)
             .map(|path| SampleKey::of_path(&path))
             .and_then(|key| samples.pcm(&key))
-                        .and_then(|pcm| pcm.whole())
+            .and_then(|pcm| pcm.whole())
             .and_then(|data| {
                 let mono: Vec<f32> = match &data.right {
                     Some(r) => data
@@ -152,6 +152,23 @@ fn dew_serum(
             Arc::as_ptr(tbl).hash(origin);
         }
         synth.set_custom_wavetable(osc, table);
+
+        let sample = super::samples::dewserum_sample_path(module, osc)
+            .map(|path| SampleKey::of_path(&path))
+            .and_then(|key| samples.pcm(&key))
+            .and_then(|pcm| pcm.whole())
+            .and_then(|data| {
+                let right = data.right.as_deref().unwrap_or(&data.left);
+                honeydew_audio::dewserum::wavetable::SamplerData::from_pcm(
+                    &data.left,
+                    right,
+                    data.sample_rate as f32,
+                )
+            });
+        if let Some(ref smp) = sample {
+            Arc::as_ptr(smp).hash(origin);
+        }
+        synth.set_custom_sample(osc, sample);
     }
     synth
 }
