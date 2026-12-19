@@ -275,11 +275,11 @@ impl CustomTable {
     }
 }
 
-/// Global preview cache so the UI waveform preview matches the loaded custom wavetables on OSC A and OSC B.
+/// Global preview cache so the UI waveform preview matches the loaded custom wavetables on OSC A, B and C.
 fn custom_preview_slot(osc: usize) -> &'static RwLock<Option<Arc<CustomTable>>> {
-    static SLOTS: [OnceLock<RwLock<Option<Arc<CustomTable>>>>; 2] =
-        [OnceLock::new(), OnceLock::new()];
-    SLOTS[osc.min(1)].get_or_init(|| RwLock::new(None))
+    static SLOTS: [OnceLock<RwLock<Option<Arc<CustomTable>>>>; 3] =
+        [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    SLOTS[osc.min(2)].get_or_init(|| RwLock::new(None))
 }
 
 pub fn set_preview_custom(osc: usize, table: Option<Arc<CustomTable>>) {
@@ -575,4 +575,172 @@ pub fn wave_preview_shaped(
         *y = reader_main.read(final_phase);
     }
     }
+/// Stereo PCM sample buffer for oscillator `Sampler` mode.
+pub struct SamplerData {
+    pub left: Box<[f32]>,
+    pub right: Box<[f32]>,
+    pub sample_rate: f32,
+}
+
+impl SamplerData {
+    pub fn from_pcm(left: &[f32], right: &[f32], sample_rate: f32) -> Option<Arc<Self>> {
+        let len = left.len().min(right.len());
+        if len == 0 {
+            return None;
+        }
+        let sr = if sample_rate.is_finite() && sample_rate >= 8_000.0 {
+            sample_rate
+        } else {
+            48_000.0
+        };
+        Some(Arc::new(Self {
+            left: left[..len].to_vec().into_boxed_slice(),
+            right: right[..len].to_vec().into_boxed_slice(),
+            sample_rate: sr,
+        }))
+    }
+
+    pub fn from_wav_bytes(bytes: &[u8]) -> Option<Arc<Self>> {
+        if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+            return None;
+        }
+        let mut pos = 12usize;
+        let mut format_tag = 0u16;
+        let mut channels = 1u16;
+        let mut sample_rate = 48_000u32;
+        let mut bits = 16u16;
+        let mut raw: &[u8] = &[];
+        while pos + 8 <= bytes.len() {
+            let id = &bytes[pos..pos + 4];
+            let len = u32::from_le_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]]) as usize;
+            let ds = pos + 8;
+            let de = ds.saturating_add(len).min(bytes.len());
+            if id == b"fmt " && de - ds >= 16 {
+                format_tag = u16::from_le_bytes([bytes[ds], bytes[ds + 1]]);
+                channels = u16::from_le_bytes([bytes[ds + 2], bytes[ds + 3]]).max(1);
+                sample_rate = u32::from_le_bytes([bytes[ds + 4], bytes[ds + 5], bytes[ds + 6], bytes[ds + 7]]);
+                bits = u16::from_le_bytes([bytes[ds + 14], bytes[ds + 15]]);
+            } else if id == b"data" {
+                raw = &bytes[ds..de];
+            }
+            pos = ds.saturating_add(len + (len & 1));
+        }
+        if raw.is_empty() {
+            return None;
+        }
+        let ch = usize::from(channels);
+        let (mut l, mut r) = (Vec::new(), Vec::new());
+        match (format_tag, bits) {
+            (1, 16) => {
+                for f in raw.chunks_exact(2 * ch) {
+                    let s0 = i16::from_le_bytes([f[0], f[1]]) as f32 / 32768.0;
+                    let s1 = if ch > 1 { i16::from_le_bytes([f[2], f[3]]) as f32 / 32768.0 } else { s0 };
+                    l.push(s0);
+                    r.push(s1);
+                }
+            }
+            (1, 24) => {
+                for f in raw.chunks_exact(3 * ch) {
+                    let dec = |o: usize| {
+                        let sign = if f[o + 2] & 0x80 != 0 { 0xFF } else { 0x00 };
+                        i32::from_le_bytes([f[o], f[o + 1], f[o + 2], sign]) as f32 / 8_388_608.0
+                    };
+                    let s0 = dec(0);
+                    let s1 = if ch > 1 { dec(3) } else { s0 };
+                    l.push(s0);
+                    r.push(s1);
+                }
+            }
+            (3, 32) => {
+                for f in raw.chunks_exact(4 * ch) {
+                    let dec = |o: usize| {
+                        let v = f32::from_le_bytes([f[o], f[o + 1], f[o + 2], f[o + 3]]);
+                        if v.is_finite() { v } else { 0.0 }
+                    };
+                    let s0 = dec(0);
+                    let s1 = if ch > 1 { dec(4) } else { s0 };
+                    l.push(s0);
+                    r.push(s1);
+                }
+            }
+            _ => return None,
+        }
+        Self::from_pcm(&l, &r, sample_rate as f32)
+    }
+
+    pub fn len(&self) -> usize {
+        self.left.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.left.is_empty()
+    }
+
+    #[inline]
+    pub fn read_stereo(&self, pos: f64, looping: bool) -> (f32, f32) {
+        let n = self.left.len();
+        if n == 0 || !pos.is_finite() {
+            return (0.0, 0.0);
+        }
+        let max = n as f64;
+        let p = if looping {
+            pos.rem_euclid(max)
+        } else if pos < 0.0 || pos >= max {
+            return (0.0, 0.0);
+        } else {
+            pos
+        };
+        let i0 = (p as usize).min(n - 1);
+        let i1 = if looping { (i0 + 1) % n } else { (i0 + 1).min(n - 1) };
+        let frac = (p - i0 as f64) as f32;
+        let l = self.left[i0] + (self.left[i1] - self.left[i0]) * frac;
+        let r = self.right[i0] + (self.right[i1] - self.right[i0]) * frac;
+        (l, r)
+    }
+}
+
+fn sample_preview_slot(osc: usize) -> &'static RwLock<Option<Arc<SamplerData>>> {
+    static SLOTS: [OnceLock<RwLock<Option<Arc<SamplerData>>>>; 3] =
+        [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    SLOTS[osc.min(2)].get_or_init(|| RwLock::new(None))
+}
+
+pub fn set_preview_sample(osc: usize, sample: Option<Arc<SamplerData>>) {
+    if let Ok(mut guard) = sample_preview_slot(osc).write() {
+        *guard = sample;
+    }
+}
+
+pub fn sample_preview(osc: usize, out: &mut [f32]) -> bool {
+    let Ok(guard) = sample_preview_slot(osc).read() else {
+        out.fill(0.0);
+        return false;
+    };
+    let Some(smp) = guard.as_deref() else {
+        out.fill(0.0);
+        return false;
+    };
+    let len = smp.len();
+    if len == 0 || out.is_empty() {
+        out.fill(0.0);
+        return false;
+    }
+    let n = out.len();
+    for (k, y) in out.iter_mut().enumerate() {
+        let start = k * len / n;
+        let end = ((k + 1) * len / n).max(start + 1).min(len);
+        let mut peak = 0.0f32;
+        let mut signed = 0.0f32;
+        for i in start..end {
+            let v = 0.5 * (smp.left[i] + smp.right[i]);
+            if v.abs() > peak {
+                peak = v.abs();
+                signed = v;
+            }
+        }
+        *y = signed;
+    }
+    true
+}
+
         
