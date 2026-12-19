@@ -122,71 +122,81 @@ impl WarpMode {
 }
 
 #[inline]
-pub fn apply_warp(phase: u32, mode: WarpMode, amount: f32) -> u32 {
-    if matches!(mode, WarpMode::Off | WarpMode::FmSub) || amount <= 1e-4 {
-        return phase;
+pub fn apply_warp_with_sub(phase: u32, mode: WarpMode, amount: f32, sub_sample: f32) -> u32 {
+    if matches!(mode, WarpMode::FmSub) {
+        if amount <= 1e-4 {
+            return phase;
+        }
+        let depth = amount.clamp(0.0, 1.0).powi(2) * 0.5;
+        let offset = ((sub_sample * depth) * 4_294_967_296.0) as i64 as u32;
+        return phase.wrapping_add(offset);
     }
-    let p = (phase as f32) * (1.0 / 4_294_967_296.0);
-    let a = amount.clamp(0.0, 0.98);
-    let warped = match mode {
-        WarpMode::Off | WarpMode::FmSub => p,
-        WarpMode::BendPlus => {
-            let pivot = 0.5 * (1.0 - 0.85 * a);
-            if p < pivot {
-                0.5 * (p / pivot.max(1e-4))
-            } else {
-                0.5 + 0.5 * ((p - pivot) / (1.0 - pivot).max(1e-4))
-            }
+    apply_warp(phase, mode, amount)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubShape {
+    Sine,
+    Triangle,
+    Saw,
+    Square,
+}
+
+pub const SUB_SHAPE_COUNT: usize = 4;
+
+impl SubShape {
+    pub const NAMES: [&'static str; SUB_SHAPE_COUNT] = ["Sine", "Triangle", "Saw", "Square"];
+
+    pub fn from_param(v: f32) -> Self {
+        match choice(v, SUB_SHAPE_COUNT) {
+            0 => Self::Sine,
+            1 => Self::Triangle,
+            2 => Self::Saw,
+            _ => Self::Square,
         }
-        WarpMode::BendMinus => {
-            let pivot = 0.5 * (1.0 + 0.85 * a);
-            if p < pivot {
-                0.5 * (p / pivot.max(1e-4))
-            } else {
-                0.5 + 0.5 * ((p - pivot) / (1.0 - pivot).max(1e-4))
-            }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoiseKind {
+    White,
+    Pink,
+    Metallic,
+}
+
+pub const NOISE_KIND_COUNT: usize = 3;
+
+impl NoiseKind {
+    pub const NAMES: [&'static str; NOISE_KIND_COUNT] = ["White", "Pink", "Metallic"];
+
+    pub fn from_param(v: f32) -> Self {
+        match choice(v, NOISE_KIND_COUNT) {
+            0 => Self::White,
+            1 => Self::Pink,
+            _ => Self::Metallic,
         }
-        WarpMode::BendBipolar => {
-            let k = 1.0 + 3.0 * a;
-            let s = (p * std::f32::consts::TAU).sin() * (0.14 * a);
-            (p + s * k * 0.35).rem_euclid(1.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoiceMode {
+    Poly,
+    Mono,
+    Legato,
+}
+
+pub const VOICE_MODE_COUNT: usize = 3;
+
+impl VoiceMode {
+    pub const NAMES: [&'static str; VOICE_MODE_COUNT] = ["Poly", "Mono", "Legato"];
+
+    pub fn from_param(v: f32) -> Self {
+        match choice(v, VOICE_MODE_COUNT) {
+            0 => Self::Poly,
+            1 => Self::Mono,
+            _ => Self::Legato,
         }
-        WarpMode::Pwm => {
-            let duty = (0.5 * (1.0 - 0.9 * a)).max(0.02);
-            if p < duty {
-                0.5 * (p / duty)
-            } else {
-                0.5 + 0.5 * ((p - duty) / (1.0 - duty))
-            }
-        }
-        WarpMode::Mirror => {
-            let fold = 1.0 + 3.0 * a;
-            let x = (p * fold) % 2.0;
-            if x <= 1.0 { x } else { 2.0 - x }
-        }
-        WarpMode::Pd => {
-            let knee = (0.5 * (1.0 - 0.92 * a)).max(0.01);
-            if p < knee {
-                0.5 * (p / knee)
-            } else {
-                0.5 + 0.5 * ((p - knee) / (1.0 - knee))
-            }
-        }
-        WarpMode::Quantize => {
-            let steps = (64.0 * (1.0 - 0.92 * a)).max(3.0);
-            (p * steps).floor() / steps
-        }
-        WarpMode::Remap1 => {
-            let m = 1.0 + 4.0 * a;
-            (p + 0.12 * a * (p * std::f32::consts::TAU * m).sin()).rem_euclid(1.0)
-        }
-        WarpMode::Remap2 => {
-            let p2 = (p * 2.0) % 1.0;
-            let shape = if p < 0.5 { p2 * p2 } else { 1.0 - (1.0 - p2) * (1.0 - p2) };
-            p * (1.0 - a) + shape * a
-        }
-    };
-    (warped.clamp(0.0, 0.999_999) * 4_294_967_296.0) as u32
+    }
 }
 
 pub mod param {
@@ -255,8 +265,8 @@ pub mod param {
     pub const MACRO_BASE: usize = MATRIX_EXT + 8 * SLOT_PARAMS; // 426..=429
     pub const FX_BASE: usize = MACRO_BASE + 4; // 430..=561
 
-    // DewSerum 2 additions (562..=605) — keeps all 0..561 preset indices intact!
-    pub const OSC_C_BASE: usize = 562; // 562..=569 (8 params)
+    // DewSerum 2 additions (562..=605)
+    pub const OSC_C_BASE: usize = 562;
     pub const OSC_C_TABLE: usize = 570;
     pub const OSC_C_SYNC: usize = 571;
     pub const OSC_C_WARP_MODE: usize = 572;
@@ -265,41 +275,39 @@ pub mod param {
 
     pub const OSC_A_PHASE: usize = 575;
     pub const OSC_A_PHASE_RAND: usize = 576;
-    pub const OSC_A_UNISON_PHASE_RAND: usize = 577;
+    pub const OSC_A_UNI_PHASE: usize = 577;
     pub const OSC_B_PHASE: usize = 578;
     pub const OSC_B_PHASE_RAND: usize = 579;
-    pub const OSC_B_UNISON_PHASE_RAND: usize = 580;
+    pub const OSC_B_UNI_PHASE: usize = 580;
     pub const OSC_C_PHASE: usize = 581;
     pub const OSC_C_PHASE_RAND: usize = 582;
-    pub const OSC_C_UNISON_PHASE_RAND: usize = 583;
+    pub const OSC_C_UNI_PHASE: usize = 583;
 
-    // Sampler mode per oscillator (5 params each: Mode, Start, Loop, Reverse, PitchTrack)
     pub const OSC_A_MODE: usize = 584;
-    pub const OSC_A_SMP_START: usize = 585;
-    pub const OSC_A_SMP_LOOP: usize = 586;
-    pub const OSC_A_SMP_REV: usize = 587;
-    pub const OSC_A_SMP_TRACK: usize = 588;
+    pub const OSC_A_SAMPLE_START: usize = 585;
+    pub const OSC_A_SAMPLE_LOOP: usize = 586;
+    pub const OSC_A_SAMPLE_REV: usize = 587;
+    pub const OSC_A_PITCH_TRACK: usize = 588;
 
     pub const OSC_B_MODE: usize = 589;
-    pub const OSC_B_SMP_START: usize = 590;
-    pub const OSC_B_SMP_LOOP: usize = 591;
-    pub const OSC_B_SMP_REV: usize = 592;
-    pub const OSC_B_SMP_TRACK: usize = 593;
+    pub const OSC_B_SAMPLE_START: usize = 590;
+    pub const OSC_B_SAMPLE_LOOP: usize = 591;
+    pub const OSC_B_SAMPLE_REV: usize = 592;
+    pub const OSC_B_PITCH_TRACK: usize = 593;
 
     pub const OSC_C_MODE: usize = 594;
-    pub const OSC_C_SMP_START: usize = 595;
-    pub const OSC_C_SMP_LOOP: usize = 596;
-    pub const OSC_C_SMP_REV: usize = 597;
-    pub const OSC_C_SMP_TRACK: usize = 598;
+    pub const OSC_C_SAMPLE_START: usize = 595;
+    pub const OSC_C_SAMPLE_LOOP: usize = 596;
+    pub const OSC_C_SAMPLE_REV: usize = 597;
+    pub const OSC_C_PITCH_TRACK: usize = 598;
 
-    // Dual Filter 2 & Routing (599..=605)
     pub const FILTER2_ENABLE: usize = 599;
     pub const FILTER2_TYPE: usize = 600;
     pub const FILTER2_CUTOFF: usize = 601;
     pub const FILTER2_RESONANCE: usize = 602;
     pub const FILTER2_DRIVE: usize = 603;
     pub const FILTER2_KEY_TRACK: usize = 604;
-    pub const FILTER_ROUTING: usize = 605; // 0.0 = Serial, 1.0 = Parallel
+    pub const FILTER_ROUTING: usize = 605;
 
     pub const COUNT: usize = 606;
 
@@ -340,6 +348,7 @@ pub mod param {
     }
 }
 
+
 pub use param::COUNT as PARAM_COUNT;
 
 pub fn defaults() -> [f32; PARAM_COUNT] {
@@ -377,9 +386,9 @@ pub fn defaults() -> [f32; PARAM_COUNT] {
     p[OSC_C_WARP] = 0.0;
 
     for (ph, pr, upr) in [
-        (OSC_A_PHASE, OSC_A_PHASE_RAND, OSC_A_UNISON_PHASE_RAND),
-        (OSC_B_PHASE, OSC_B_PHASE_RAND, OSC_B_UNISON_PHASE_RAND),
-        (OSC_C_PHASE, OSC_C_PHASE_RAND, OSC_C_UNISON_PHASE_RAND),
+        (OSC_A_PHASE, OSC_A_PHASE_RAND, OSC_A_UNI_PHASE),
+        (OSC_B_PHASE, OSC_B_PHASE_RAND, OSC_B_UNI_PHASE),
+        (OSC_C_PHASE, OSC_C_PHASE_RAND, OSC_C_UNI_PHASE),
     ] {
         p[ph] = 0.0;
         p[pr] = 0.0;
@@ -387,9 +396,9 @@ pub fn defaults() -> [f32; PARAM_COUNT] {
     }
 
     for (mode, start, lp, rev, trk) in [
-        (OSC_A_MODE, OSC_A_SMP_START, OSC_A_SMP_LOOP, OSC_A_SMP_REV, OSC_A_SMP_TRACK),
-        (OSC_B_MODE, OSC_B_SMP_START, OSC_B_SMP_LOOP, OSC_B_SMP_REV, OSC_B_SMP_TRACK),
-        (OSC_C_MODE, OSC_C_SMP_START, OSC_C_SMP_LOOP, OSC_C_SMP_REV, OSC_C_SMP_TRACK),
+        (OSC_A_MODE, OSC_A_SAMPLE_START, OSC_A_SAMPLE_LOOP, OSC_A_SAMPLE_REV, OSC_A_PITCH_TRACK),
+        (OSC_B_MODE, OSC_B_SAMPLE_START, OSC_B_SAMPLE_LOOP, OSC_B_SAMPLE_REV, OSC_B_PITCH_TRACK),
+        (OSC_C_MODE, OSC_C_SAMPLE_START, OSC_C_SAMPLE_LOOP, OSC_C_SAMPLE_REV, OSC_C_PITCH_TRACK),
     ] {
         p[mode] = 0.0;
         p[start] = 0.0;
@@ -447,17 +456,50 @@ pub fn defaults() -> [f32; PARAM_COUNT] {
     p
 }
 
+fn semitones(v: f32) -> f32 {
+    (v.clamp(0.0, 1.0) * 48.0).round() - 24.0
+}
+
+fn unison_position(n: usize, k: usize) -> f32 {
+    if n <= 1 {
+        0.0
+    } else {
+        2.0 * k as f32 / (n - 1) as f32 - 1.0
+    }
+}
+
+fn unison_weights(n: usize, blend: f32, width: f32) -> ([f32; MAX_UNISON], [f32; MAX_UNISON]) {
+    let (blend, width) = (blend.clamp(0.0, 1.0), width.clamp(0.0, 1.0));
+    let mut weight = [0.0f32; MAX_UNISON];
+    for (k, w) in weight.iter_mut().enumerate().take(n) {
+        *w = blend + (1.0 - blend) * (1.0 - unison_position(n, k).abs());
+    }
+    let top = weight[..n].iter().fold(0.0f32, |top, &w| top.max(w));
+    for w in &mut weight[..n] {
+        *w = if top > 1e-6 { *w / top } else { 1.0 };
+    }
+    let power: f32 = weight[..n].iter().map(|w| w * w).sum();
+    let norm = 1.0 / power.sqrt();
+    let (mut left, mut right) = ([0.0; MAX_UNISON], [0.0; MAX_UNISON]);
+    for k in 0..n {
+        let pan = 0.5 + 0.5 * width * unison_position(n, k);
+        left[k] = weight[k] * norm * (2.0 - 2.0 * pan).min(1.0);
+        right[k] = weight[k] * norm * (2.0 * pan).min(1.0);
+    }
+    (left, right)
+}
+
 #[derive(Clone, Copy, Default)]
 struct VoiceTelemetry {
     cutoff_norm: f32,
     resonance: f32,
-    wt_pos: [f32; 2],
-    pitch_mod: [f32; 2],
-    sync: [f32; 2],
+    wt_pos: [f32; 3],
+    pitch_mod: [f32; 3],
+    sync: [f32; 3],
     fm_depth: f32,
-    warp: [f32; 2],
-    detune: [f32; 2],
-    level: [f32; 2],
+    warp: [f32; 3],
+    detune: [f32; 3],
+    level: [f32; 3],
 }
 
 #[derive(Clone, Copy)]
@@ -472,25 +514,16 @@ struct OscControl {
     sync: f32,
     warp_mode: WarpMode,
     warp: f32,
-    phase: f32,
+    fm_depth: f32,
+    phase_offset: f32,
     phase_rand: f32,
     unison_phase_rand: f32,
-    smp_start: f32,
-    smp_loop: bool,
-    smp_reverse: bool,
-    smp_pitch_track: bool,
+    sample_start: f32,
+    sample_loop: bool,
+    sample_reverse: bool,
+    sample_pitch_track: bool,
     left: [f32; MAX_UNISON],
     right: [f32; MAX_UNISON],
-}
-
-#[derive(Clone, Copy)]
-struct FilterControl {
-    enabled: bool,
-    kind: FilterKind,
-    cutoff_oct: f32,
-    resonance: f32,
-    key_track: f32,
-    drive: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -504,8 +537,6 @@ struct LfoBaseCtrl {
 #[derive(Clone, Copy)]
 struct Control {
     osc: [OscControl; OSC_COUNT],
-    fm_a_from_b: f32,
-    fm_c_from_a: f32,
     sub_shape: SubShape,
     sub_octave: f32,
     sub_level: f32,
@@ -520,9 +551,18 @@ struct Control {
     env1: AdsrParams,
     env_mod: [AdsrParams; 3],
     matrix: ModMatrix,
-    filter1: FilterControl,
-    filter2: FilterControl,
-    filter_parallel: bool,
+    f1_kind: FilterKind,
+    f1_cutoff_oct: f32,
+    f1_resonance: f32,
+    f1_key_track: f32,
+    f1_drive: f32,
+    f2_enabled: bool,
+    f2_kind: FilterKind,
+    f2_cutoff_oct: f32,
+    f2_resonance: f32,
+    f2_key_track: f32,
+    f2_drive: f32,
+    f_parallel: bool,
     max_cutoff: f32,
     lfo_coef: f32,
     master: f32,
@@ -538,15 +578,16 @@ impl Control {
         let sync_params = [param::OSC_A_SYNC, param::OSC_B_SYNC, param::OSC_C_SYNC];
         let warp_mode_params = [param::OSC_A_WARP_MODE, param::OSC_B_WARP_MODE, param::OSC_C_WARP_MODE];
         let warp_params = [param::OSC_A_WARP, param::OSC_B_WARP, param::OSC_C_WARP];
+        let fm_params = [Some(param::OSC_A_FM), None, Some(param::OSC_C_FM)];
         let phase_params = [
-            (param::OSC_A_PHASE, param::OSC_A_PHASE_RAND, param::OSC_A_UNISON_PHASE_RAND),
-            (param::OSC_B_PHASE, param::OSC_B_PHASE_RAND, param::OSC_B_UNISON_PHASE_RAND),
-            (param::OSC_C_PHASE, param::OSC_C_PHASE_RAND, param::OSC_C_UNISON_PHASE_RAND),
+            (param::OSC_A_PHASE, param::OSC_A_PHASE_RAND, param::OSC_A_UNI_PHASE),
+            (param::OSC_B_PHASE, param::OSC_B_PHASE_RAND, param::OSC_B_UNI_PHASE),
+            (param::OSC_C_PHASE, param::OSC_C_PHASE_RAND, param::OSC_C_UNI_PHASE),
         ];
         let smp_params = [
-            (param::OSC_A_MODE, param::OSC_A_SMP_START, param::OSC_A_SMP_LOOP, param::OSC_A_SMP_REV, param::OSC_A_SMP_TRACK),
-            (param::OSC_B_MODE, param::OSC_B_SMP_START, param::OSC_B_SMP_LOOP, param::OSC_B_SMP_REV, param::OSC_B_SMP_TRACK),
-            (param::OSC_C_MODE, param::OSC_C_SMP_START, param::OSC_C_SMP_LOOP, param::OSC_C_SMP_REV, param::OSC_C_SMP_TRACK),
+            (param::OSC_A_MODE, param::OSC_A_SAMPLE_START, param::OSC_A_SAMPLE_LOOP, param::OSC_A_SAMPLE_REV, param::OSC_A_PITCH_TRACK),
+            (param::OSC_B_MODE, param::OSC_B_SAMPLE_START, param::OSC_B_SAMPLE_LOOP, param::OSC_B_SAMPLE_REV, param::OSC_B_PITCH_TRACK),
+            (param::OSC_C_MODE, param::OSC_C_SAMPLE_START, param::OSC_C_SAMPLE_LOOP, param::OSC_C_SAMPLE_REV, param::OSC_C_PITCH_TRACK),
         ];
         let osc = std::array::from_fn(|o| {
             let at = param::OSC_BASE[o];
@@ -565,13 +606,14 @@ impl Control {
                 sync: p[sync_params[o]].clamp(0.0, 1.0),
                 warp_mode: WarpMode::from_param(p[warp_mode_params[o]]),
                 warp: p[warp_params[o]].clamp(0.0, 1.0),
-                phase: p[ph_p].clamp(0.0, 1.0),
+                fm_depth: fm_params[o].map_or(0.0, |fp| p[fp].clamp(0.0, 1.0)),
+                phase_offset: p[ph_p].clamp(0.0, 1.0),
                 phase_rand: p[pr_p].clamp(0.0, 1.0),
                 unison_phase_rand: p[upr_p].clamp(0.0, 1.0),
-                smp_start: p[st_p].clamp(0.0, 1.0),
-                smp_loop: p[lp_p] >= 0.5,
-                smp_reverse: p[rv_p] >= 0.5,
-                smp_pitch_track: p[tr_p] >= 0.5,
+                sample_start: p[st_p].clamp(0.0, 1.0),
+                sample_loop: p[lp_p] >= 0.5,
+                sample_reverse: p[rv_p] >= 0.5,
+                sample_pitch_track: p[tr_p] >= 0.5,
                 left,
                 right,
             }
@@ -621,8 +663,6 @@ impl Control {
         });
         Self {
             osc,
-            fm_a_from_b: p[param::OSC_A_FM].clamp(0.0, 1.0),
-            fm_c_from_a: p[param::OSC_C_FM].clamp(0.0, 1.0),
             sub_shape: SubShape::from_param(p[param::SUB_SHAPE]),
             sub_octave: sub_oct,
             sub_level: p[param::SUB_LEVEL].clamp(0.0, 1.0),
@@ -642,23 +682,18 @@ impl Control {
                 adsr(3usize, tick_rate),
             ],
             matrix: ModMatrix::from_params(&slot_buf),
-            filter1: FilterControl {
-                enabled: true,
-                kind: FilterKind::from_param(p[param::FILTER_TYPE]),
-                cutoff_oct: 20f32.log2() + 10.0 * p[param::CUTOFF],
-                resonance: p[param::RESONANCE],
-                key_track: p[param::KEY_TRACK],
-                drive: 1.0 + 7.0 * p[param::FILTER_DRIVE].clamp(0.0, 1.0),
-            },
-            filter2: FilterControl {
-                enabled: p[param::FILTER2_ENABLE] >= 0.5,
-                kind: FilterKind::from_param(p[param::FILTER2_TYPE]),
-                cutoff_oct: 20f32.log2() + 10.0 * p[param::FILTER2_CUTOFF],
-                resonance: p[param::FILTER2_RESONANCE],
-                key_track: p[param::FILTER2_KEY_TRACK],
-                drive: 1.0 + 7.0 * p[param::FILTER2_DRIVE].clamp(0.0, 1.0),
-            },
-            filter_parallel: p[param::FILTER_ROUTING] >= 0.5,
+            f1_kind: FilterKind::from_param(p[param::FILTER_TYPE]),
+            f1_cutoff_oct: 20f32.log2() + 10.0 * p[param::CUTOFF],
+            f1_resonance: p[param::RESONANCE],
+            f1_key_track: p[param::KEY_TRACK],
+            f1_drive: 1.0 + 7.0 * p[param::FILTER_DRIVE].clamp(0.0, 1.0),
+            f2_enabled: p[param::FILTER2_ENABLE] >= 0.5,
+            f2_kind: FilterKind::from_param(p[param::FILTER2_TYPE]),
+            f2_cutoff_oct: 20f32.log2() + 10.0 * p[param::FILTER2_CUTOFF],
+            f2_resonance: p[param::FILTER2_RESONANCE],
+            f2_key_track: p[param::FILTER2_KEY_TRACK],
+            f2_drive: 1.0 + 7.0 * p[param::FILTER2_DRIVE].clamp(0.0, 1.0),
+            f_parallel: p[param::FILTER_ROUTING] >= 0.5,
             max_cutoff: (0.45 * sample_rate).clamp(20.0, 20_000.0),
             lfo_coef: 1.0 - (-(TICK as f32) / (sample_rate * LFO_SMOOTH_SECONDS)).exp(),
             master: master * master,
@@ -668,6 +703,7 @@ impl Control {
         }
     }
 }
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Voices
 // ---------------------------------------------------------------------------------------------------------------------
