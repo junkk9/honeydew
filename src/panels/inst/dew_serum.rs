@@ -941,103 +941,26 @@ fn draw_filter_curve_for(
 }
 
 fn draw_env_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_env_for(ui, cx, r, m, 0, ink);
-    Vec::new()
+    draw_env_idx(ui, cx, r, m, 0, ink)
 }
 fn draw_env_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_env_for(ui, cx, r, m, 1, ink);
-    Vec::new()
+    draw_env_idx(ui, cx, r, m, 1, ink)
 }
 fn draw_env_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_env_for(ui, cx, r, m, 2, ink);
-    Vec::new()
+    draw_env_idx(ui, cx, r, m, 2, ink)
 }
 fn draw_env_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_env_for(ui, cx, r, m, 3, ink);
-    Vec::new()
+    draw_env_idx(ui, cx, r, m, 3, ink)
 }
 
-fn draw_env_for(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, env: usize, ink: Color32) {
-    let colors = &cx.theme.colors;
-    let px = 1.0 / cx.m.ppp();
-    let painter = ui.painter();
-    painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
-
-    let inner = r.shrink(8.0 * px);
-    if inner.width() <= 4.0 || inner.height() <= 4.0 {
-        return;
-    }
-
-    let at = param::env_at(env);
-    let a = module.params.get(at).copied().unwrap_or(0.1).clamp(0.0, 1.0);
-    let d = module.params.get(at + 1).copied().unwrap_or(0.3).clamp(0.0, 1.0);
-    let s = module.params.get(at + 2).copied().unwrap_or(0.7).clamp(0.0, 1.0);
-    let rel = module.params.get(at + 3).copied().unwrap_or(0.3).clamp(0.0, 1.0);
-
-    let w_a = 0.04 + 0.26 * a;
-    let w_d = 0.04 + 0.26 * d;
-    let w_hold = 0.14;
-    let w_r = 0.04 + 0.26 * rel;
-    let total = (w_a + w_d + w_hold + w_r).max(1e-4);
-
-    let x0 = inner.left();
-    let x1 = x0 + inner.width() * (w_a / total);
-    let x2 = x1 + inner.width() * (w_d / total);
-    let x3 = x2 + inner.width() * (w_hold / total);
-    let x4 = inner.right();
-
-    let y_bot = inner.bottom();
-    let y_top = inner.top();
-    let y_sus = y_bot - s * inner.height();
-
-    let pts = vec![
-        pos2(x0, y_bot),
-        pos2(x1, y_top),
-        pos2(x2, y_sus),
-        pos2(x3, y_sus),
-        pos2(x4, y_bot),
-    ];
-    painter.add(Shape::line(pts.clone(), Stroke::new(2.0 * px, ink)));
-    for pt in &pts[1..4] {
-        painter.circle_filled(*pt, 3.5 * px, ink);
-    }
-}
-
-fn draw_lfo_0(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 0, ink)
-}
-fn draw_lfo_1(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 1, ink)
-}
-fn draw_lfo_2(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 2, ink)
-}
-fn draw_lfo_3(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 3, ink)
-}
-fn draw_lfo_4(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 4, ink)
-}
-fn draw_lfo_5(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 5, ink)
-}
-fn draw_lfo_6(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 6, ink)
-}
-fn draw_lfo_7(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_editor(ui, cx, id, r, m, 7, ink)
-}
-
-fn draw_lfo_editor(
+fn draw_env_idx(
     ui: &mut Ui,
     cx: &UiCtx,
-    id: Id,
     r: Rect,
     module: &mut ModuleInstance,
-    lfo_idx: usize,
+    env_idx: usize,
     ink: Color32,
 ) -> Vec<usize> {
-    let mut changed = Vec::new();
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
@@ -1045,321 +968,500 @@ fn draw_lfo_editor(
 
     let inner = r.shrink(8.0 * px);
     if inner.width() <= 6.0 || inner.height() <= 6.0 {
-        return changed;
+        return Vec::new();
     }
 
-    let grid = Stroke::new(px, colors.background.to_color32());
-    for g in [0.25, 0.5, 0.75] {
-        painter.hline(inner.x_range(), inner.top() + g * inner.height(), grid);
-        painter.vline(inner.left() + g * inner.width(), inner.y_range(), grid);
-    }
+    let at = param::env_at(env_idx);
+    let mut a = module.params.get(at).copied().unwrap_or(0.2);
+    let mut d = module.params.get(at + 1).copied().unwrap_or(0.5);
+    let mut s = module.params.get(at + 2).copied().unwrap_or(0.8);
+    let mut rel = module.params.get(at + 3).copied().unwrap_or(0.4);
 
-    let at = param::curve_at(lfo_idx);
-    if at + CURVE_PARAMS > module.params.len() {
-        return changed;
-    }
-    let mut curve = LfoCurve::from_params(&module.params[at..at + CURVE_PARAMS]);
-    let count = curve.len();
+    let seg = inner.width() * 0.28;
+    let p0 = pos2(inner.left(), inner.bottom());
+    let mut p1 = pos2(p0.x + a * seg, inner.top());
+    let mut p2 = pos2(p1.x + d * seg, inner.bottom() - s * inner.height());
+    let hold_w = inner.width() * 0.16;
+    let p3 = pos2(p2.x + hold_w, p2.y);
+    let mut p4 = pos2(p3.x + rel * seg, inner.bottom());
 
-    let resp = ui.interact(r, id, Sense::click_and_drag());
-    let drag_pt_id = id.with("drag_pt");
-    let drag_seg_id = id.with("drag_seg");
-    let tap_id = id.with("last_tap");
-
-    let to_screen = |x: f32, y: f32| {
-        pos2(
-            inner.left() + x.clamp(0.0, 1.0) * inner.width(),
-            inner.bottom() - y.clamp(0.0, 1.0) * inner.height(),
-        )
-    };
-    let from_screen = |p: Pos2| {
-        (
-            ((p.x - inner.left()) / inner.width()).clamp(0.0, 1.0),
-            ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0),
-        )
-    };
-
-    if resp.drag_started() || resp.clicked() {
-        if let Some(p) = resp.interact_pointer_pos() {
-            let hit_pt = (0..count)
-                .min_by(|&a, &b| {
-                    let (ax, ay) = curve.point(a);
-                    let (bx, by) = curve.point(b);
-                    to_screen(ax, ay)
-                        .distance(p)
-                        .total_cmp(&to_screen(bx, by).distance(p))
-                })
-                .filter(|&i| {
-                    let (px0, py0) = curve.point(i);
-                    to_screen(px0, py0).distance(p) <= cx.m.u(0.42)
-                });
-
-            let hit_seg = if hit_pt.is_none() && count >= 2 {
-                (0..count - 1)
-                    .min_by(|&a, &b| {
-                        let mx_a = 0.5 * (curve.point(a).0 + curve.point(a + 1).0);
-                        let mx_b = 0.5 * (curve.point(b).0 + curve.point(b + 1).0);
-                        to_screen(mx_a, curve.value(mx_a))
-                            .distance(p)
-                            .total_cmp(&to_screen(mx_b, curve.value(mx_b)).distance(p))
-                    })
-                    .filter(|&s| {
-                        let mx = 0.5 * (curve.point(s).0 + curve.point(s + 1).0);
-                        to_screen(mx, curve.value(mx)).distance(p) <= cx.m.u(0.42)
-                    })
-            } else {
-                None
-            };
-
-            let now = ui.input(|i| i.time);
-            let prev: Option<(Pos2, f64)> = ui.data(|d| d.get_temp(tap_id));
-            let is_double =
-                prev.is_some_and(|(pp, pt)| pp.distance(p) <= cx.m.u(0.5) && (now - pt) < 0.35);
-
-            if is_double {
-                ui.data_mut(|d| d.remove::<(Pos2, f64)>(tap_id));
-                if let Some(idx) = hit_pt {
-                    if idx > 0 && idx + 1 < count {
-                        let mut raw = curve.to_params();
-                        let mut pts: Vec<(f32, f32, f32)> = (0..count)
-                            .map(|k| {
-                                let (px0, py0) = curve.point(k);
-                                let cv = raw.get(1 + k * 3 + 2).copied().unwrap_or(0.5);
-                                (px0, py0, cv)
-                            })
-                            .collect();
-                        pts.remove(idx);
-                        raw.fill(0.0);
-                        raw[0] = (pts.len().saturating_sub(2) as f32 / (MAX_POINTS - 2) as f32)
-                            .clamp(0.0, 1.0);
-                        for (k, &(px0, py0, cv)) in pts.iter().enumerate() {
-                            raw[1 + k * 3] = px0;
-                            raw[1 + k * 3 + 1] = py0;
-                            raw[1 + k * 3 + 2] = cv;
-                        }
-                        curve = LfoCurve::from_params(&raw);
-                    }
-                } else if let Some(seg) = hit_seg {
-                    let mut raw = curve.to_params();
-                    if 1 + seg * 3 + 2 < raw.len() {
-                        raw[1 + seg * 3 + 2] = 0.5;
-                        curve = LfoCurve::from_params(&raw);
-                    }
-                } else if count < MAX_POINTS {
-                    let (nx, ny) = from_screen(p);
-                    let old_raw = curve.to_params();
-                    let mut pts: Vec<(f32, f32, f32)> = (0..count)
-                        .map(|k| {
-                            let (px0, py0) = curve.point(k);
-                            let cv = old_raw.get(1 + k * 3 + 2).copied().unwrap_or(0.5);
-                            (px0, py0, cv)
-                        })
-                        .collect();
-                    pts.push((nx, ny, 0.5));
-                    pts.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    let mut raw = [0.0f32; CURVE_PARAMS];
-                    raw[0] = (pts.len().saturating_sub(2) as f32 / (MAX_POINTS - 2) as f32)
-                        .clamp(0.0, 1.0);
-                    for (k, &(px0, py0, cv)) in pts.iter().enumerate() {
-                        if 1 + k * 3 + 2 < CURVE_PARAMS {
-                            raw[1 + k * 3] = px0;
-                            raw[1 + k * 3 + 1] = py0;
-                            raw[1 + k * 3 + 2] = cv;
-                        }
-                    }
-                    curve = LfoCurve::from_params(&raw);
-                }
-            } else {
-                ui.data_mut(|d| d.insert_temp(tap_id, (p, now)));
-                if let Some(idx) = hit_pt {
-                    ui.data_mut(|d| d.insert_temp(drag_pt_id, idx));
-                } else if let Some(seg) = hit_seg {
-                    ui.data_mut(|d| d.insert_temp(drag_seg_id, seg));
-                }
-            }
-        }
-    }
-
-    if resp.dragged() {
-        let dragged_pt: Option<usize> = ui.data(|d| d.get_temp(drag_pt_id));
-        let dragged_seg: Option<usize> = ui.data(|d| d.get_temp(drag_seg_id));
-        if let Some(p) = resp.interact_pointer_pos() {
-            let (nx, ny) = from_screen(p);
-            if let Some(idx) = dragged_pt {
-                curve.move_point(idx, nx, ny);
-            } else if let Some(seg) = dragged_seg {
-                let (x0, y0) = curve.point(seg);
-                let (x1, y1) = curve.point(seg + 1);
-                let dy = y1 - y0;
-                if dy.abs() > 1e-4 && x1 > x0 {
-                    let frac = ((ny - y0) / dy).clamp(0.02, 0.98);
-                    let tension = if dy > 0.0 {
-                        (1.0 - frac).clamp(0.0, 1.0)
-                    } else {
-                        frac.clamp(0.0, 1.0)
-                    };
-                    let mut raw = curve.to_params();
-                    if 1 + seg * 3 + 2 < raw.len() {
-                        raw[1 + seg * 3 + 2] = tension;
-                        curve = LfoCurve::from_params(&raw);
-                    }
-                }
-            }
-        }
-    }
-    if resp.drag_stopped() {
-        ui.data_mut(|d| {
-            d.remove::<usize>(drag_pt_id);
-            d.remove::<usize>(drag_seg_id);
-        });
-    }
-
-    let encoded = curve.to_params();
-    for (k, val) in encoded.into_iter().enumerate() {
-        if (module.params[at + k] - val).abs() > 1e-6 {
-            module.params[at + k] = val;
-            changed.push(at + k);
-        }
-    }
-
-    let mut line = Vec::with_capacity(97);
-    for i in 0..=96 {
-        let t = i as f32 / 96.0;
-        let y = curve.value(t);
-        line.push(to_screen(t, y));
-    }
-    painter.add(Shape::line(line, Stroke::new(2.0 * px, ink)));
-    for s in 0..curve.len().saturating_sub(1) {
-        let mx = 0.5 * (curve.point(s).0 + curve.point(s + 1).0);
-        let mid_pt = to_screen(mx, curve.value(mx));
-        painter.circle_filled(mid_pt, 3.3 * px, ink.gamma_multiply(0.45));
-    }
-    for i in 0..curve.len() {
-        let (px0, py0) = curve.point(i);
-        let pt = to_screen(px0, py0);
-        painter.circle_filled(pt, 4.2 * px, ink);
-    }
-    changed
-}
-
-fn swap_fx_slots(module: &mut ModuleInstance, a: usize, b: usize) -> Vec<usize> {
     let mut changed = Vec::new();
-    let pa = param::fx_at(a);
-    let pb = param::fx_at(b);
-    if pa + 11 > module.params.len() || pb + 11 > module.params.len() {
-        return changed;
+    let handle_r = 12.0 * px;
+
+    let r1 = ui.interact(
+        Rect::from_center_size(p1, vec2(handle_r * 2.0, handle_r * 2.0)),
+        ui.id().with(("ds_env_a", env_idx)),
+        Sense::drag(),
+    );
+    if r1.dragged() {
+        a = ((r1.interact_pointer_pos().unwrap_or(p1).x - p0.x) / seg).clamp(0.0, 1.0);
+        module.params[at] = a;
+        changed.push(at);
+        p1.x = p0.x + a * seg;
     }
-    for k in 0..11 {
-        let va = module.params[pa + k];
-        let vb = module.params[pb + k];
-        if (va - vb).abs() > 1e-6 {
-            module.params[pa + k] = vb;
-            module.params[pb + k] = va;
-            changed.push(pa + k);
-            changed.push(pb + k);
-        }
+
+    let r2 = ui.interact(
+        Rect::from_center_size(p2, vec2(handle_r * 2.0, handle_r * 2.0)),
+        ui.id().with(("ds_env_ds", env_idx)),
+        Sense::drag(),
+    );
+    if r2.dragged() {
+        let pos = r2.interact_pointer_pos().unwrap_or(p2);
+        d = ((pos.x - p1.x) / seg).clamp(0.0, 1.0);
+        s = ((inner.bottom() - pos.y) / inner.height()).clamp(0.0, 1.0);
+        module.params[at + 1] = d;
+        module.params[at + 2] = s;
+        changed.push(at + 1);
+        changed.push(at + 2);
+        p2 = pos2(p1.x + d * seg, inner.bottom() - s * inner.height());
+    }
+
+    let p3_new = pos2(p2.x + hold_w, p2.y);
+    let r4 = ui.interact(
+        Rect::from_center_size(p4, vec2(handle_r * 2.0, handle_r * 2.0)),
+        ui.id().with(("ds_env_r", env_idx)),
+        Sense::drag(),
+    );
+    if r4.dragged() {
+        rel = ((r4.interact_pointer_pos().unwrap_or(p4).x - p3_new.x) / seg).clamp(0.0, 1.0);
+        module.params[at + 3] = rel;
+        changed.push(at + 3);
+        p4.x = p3_new.x + rel * seg;
+    }
+
+    painter.add(Shape::line(
+        vec![p0, p1, p2, p3_new, p4],
+        Stroke::new(2.0 * px, ink),
+    ));
+    for pt in [p1, p2, p4] {
+        painter.circle_filled(pt, 5.0 * px, ink);
+        painter.circle_stroke(pt, 5.0 * px, Stroke::new(1.5 * px, colors.text.to_color32()));
     }
     changed
 }
 
-fn draw_fx_swap(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, module: &mut ModuleInstance, slot: usize, ink: Color32) -> Vec<usize> {
-    let colors = &cx.theme.colors;
-    let px = 1.0 / cx.m.ppp();
-    let painter = ui.painter();
-    let inner = r.shrink(3.0 * px);
-    painter.rect_filled(inner, 3.0 * px, colors.control_fill.to_color32());
-    let font = cx.m.font_id(FontSize::Pt8);
-    let arrow = if slot == 0 { "↓" } else if slot == 11 { "↑" } else { "↕" };
-    painter.text(inner.center(), Align2::CENTER_CENTER, arrow, font, ink);
-    let resp = ui.interact(inner, id, Sense::click());
-    if resp.clicked() {
-        let target = if slot + 1 < 12 { slot + 1 } else { slot.saturating_sub(1) };
-        return swap_fx_slots(module, slot, target);
-    }
-    Vec::new()
+fn draw_lfo_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 0, ink)
+}
+fn draw_lfo_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 1, ink)
+}
+fn draw_lfo_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 2, ink)
+}
+fn draw_lfo_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 3, ink)
+}
+fn draw_lfo_4(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 4, ink)
+}
+fn draw_lfo_5(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 5, ink)
+}
+fn draw_lfo_6(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 6, ink)
+}
+fn draw_lfo_7(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+    draw_lfo_idx(ui, cx, r, m, 7, ink)
 }
 
-macro_rules! fx_swap_fns {
-    ($($slot:expr => $fn_name:ident),* $(,)?) => {
-        $(fn $fn_name(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-            draw_fx_swap(ui, cx, id, r, m, $slot, ink)
-        })*
-    };
-}
-
-fx_swap_fns!(
-    0 => draw_fx_swap_0, 1 => draw_fx_swap_1, 2 => draw_fx_swap_2, 3 => draw_fx_swap_3,
-    4 => draw_fx_swap_4, 5 => draw_fx_swap_5, 6 => draw_fx_swap_6, 7 => draw_fx_swap_7,
-    8 => draw_fx_swap_8, 9 => draw_fx_swap_9, 10 => draw_fx_swap_10, 11 => draw_fx_swap_11,
-);
-
-fn draw_fx_frame(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, slot: usize, ink: Color32) {
-    let colors = &cx.theme.colors;
-    let px = 1.0 / cx.m.ppp();
-    let painter = ui.painter();
-    let at = param::fx_at(slot);
-    let active = module.params.get(at + FX_ON).copied().unwrap_or(0.0) >= 0.5;
-    let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
-    let fill = if active && !matches!(kind, FxKind::Empty) {
-        colors.control_fill.to_color32().gamma_multiply(0.55)
-    } else {
-        colors.control_fill.to_color32().gamma_multiply(0.25)
-    };
-    painter.rect_filled(r, 4.0 * px, fill);
-    if active && !matches!(kind, FxKind::Empty) {
-        painter.rect_stroke(
-            r,
-            4.0 * px,
-            Stroke::new(px, ink.gamma_multiply(0.35)),
-            eframe::egui::StrokeKind::Inside,
-        );
-    }
-}
-
-macro_rules! fx_frame_fns {
-    ($($slot:expr => $fn_name:ident),* $(,)?) => {
-        $(fn $fn_name(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-            draw_fx_frame(ui, cx, r, m, $slot, ink);
-            Vec::new()
-        })*
-    };
-}
-
-fx_frame_fns!(
-    0 => draw_fx_frame_0, 1 => draw_fx_frame_1, 2 => draw_fx_frame_2, 3 => draw_fx_frame_3,
-    4 => draw_fx_frame_4, 5 => draw_fx_frame_5, 6 => draw_fx_frame_6, 7 => draw_fx_frame_7,
-    8 => draw_fx_frame_8, 9 => draw_fx_frame_9, 10 => draw_fx_frame_10, 11 => draw_fx_frame_11,
-);
-
-fn draw_fx_graph(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, module: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+fn draw_lfo_idx(
+    ui: &mut Ui,
+    cx: &UiCtx,
+    r: Rect,
+    module: &mut ModuleInstance,
+    lfo_idx: usize,
+    ink: Color32,
+) -> Vec<usize> {
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
     painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
-    let inner = r.shrink(6.0 * px);
-    if inner.width() <= 4.0 || inner.height() <= 4.0 {
+
+    let inner = r.shrink(8.0 * px);
+    if inner.width() <= 6.0 || inner.height() <= 6.0 {
         return Vec::new();
     }
-    let steps = 96usize;
-    let mut pts = Vec::with_capacity(steps);
-    for i in 0..steps {
-        let t = i as f32 / (steps - 1) as f32;
-        let f = 20.0 * 2.0f32.powf(10.0 * t);
-        let mut gain = 1.0f32;
-        for slot in 0..12 {
-            let at = param::fx_at(slot);
-            if module.params.get(at + FX_ON).copied().unwrap_or(0.0) < 0.5 {
-                continue;
+
+    let grid = Stroke::new(px, colors.background.to_color32());
+    for i in 1..4 {
+        let f = i as f32 / 4.0;
+        painter.vline(inner.left() + f * inner.width(), inner.y_range(), grid);
+        painter.hline(inner.x_range(), inner.top() + f * inner.height(), grid);
+    }
+
+    let base = param::curve_at(lfo_idx);
+    let end = (base + CURVE_PARAMS).min(module.params.len());
+    let mut curve = if end > base {
+        LfoCurve::from_params(&module.params[base..end])
+    } else {
+        CurvePreset::Triangle.curve()
+    };
+
+    let mut changed = Vec::new();
+    let handle_r = 11.0 * px;
+    let mut dragged_any = false;
+    let count = curve.len();
+
+    for i in 0..count {
+        let (px_norm, py_norm) = curve.point(i);
+        let pt_pos = pos2(
+            inner.left() + px_norm * inner.width(),
+            inner.bottom() - py_norm * inner.height(),
+        );
+        let resp = ui.interact(
+            Rect::from_center_size(pt_pos, vec2(handle_r * 2.0, handle_r * 2.0)),
+            ui.id().with(("ds_lfo_pt", lfo_idx, i)),
+            Sense::click_and_drag(),
+        );
+        if resp.double_clicked() && curve.remove(i) {
+            dragged_any = true;
+            break;
+        }
+        if resp.dragged() {
+            let pos = resp.interact_pointer_pos().unwrap_or(pt_pos);
+            let nx = ((pos.x - inner.left()) / inner.width()).clamp(0.0, 1.0);
+            let ny = ((inner.bottom() - pos.y) / inner.height()).clamp(0.0, 1.0);
+            curve.move_point(i, nx, ny);
+            dragged_any = true;
+        }
+    }
+
+    let bend_r = 9.0 * px;
+    for i in 0..curve.len().saturating_sub(1) {
+        let (x0, y0) = curve.point(i);
+        let (x1, y1) = curve.point(i + 1);
+        if (x1 - x0).abs() < 0.02 {
+            continue;
+        }
+        let mid_x = 0.5 * (x0 + x1);
+        let mid_y = curve.value(mid_x);
+        let mid_pos = pos2(
+            inner.left() + mid_x * inner.width(),
+            inner.bottom() - mid_y * inner.height(),
+        );
+        let resp = ui.interact(
+            Rect::from_center_size(mid_pos, vec2(bend_r * 2.0, bend_r * 2.0)),
+            ui.id().with(("ds_lfo_bend", lfo_idx, i)),
+            Sense::click_and_drag(),
+        );
+        if resp.double_clicked() {
+            curve.set_bend(i, 0.0);
+            dragged_any = true;
+        } else if resp.dragged() {
+            let dy = -resp.drag_delta().y / (inner.height() * 0.35);
+            let dir = if y1 >= y0 { 1.0 } else { -1.0 };
+            curve.set_bend(i, curve.bend(i) + dy * dir);
+            dragged_any = true;
+        }
+    }
+
+    let bg_resp = ui.interact(inner, ui.id().with(("ds_lfo_bg", lfo_idx)), Sense::click());
+    if bg_resp.double_clicked()
+        && curve.len() < MAX_POINTS
+        && let Some(pos) = bg_resp.interact_pointer_pos()
+    {
+        let nx = ((pos.x - inner.left()) / inner.width()).clamp(0.02, 0.98);
+        let ny = ((inner.bottom() - pos.y) / inner.height()).clamp(0.0, 1.0);
+        if curve.insert(nx, ny).is_some() {
+            dragged_any = true;
+        }
+    }
+
+    if dragged_any {
+        let encoded = curve.to_params();
+        for (offset, &val) in encoded.iter().enumerate() {
+            let idx = base + offset;
+            if idx < module.params.len() {
+                module.params[idx] = val;
+                changed.push(idx);
             }
-            let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
-            if matches!(kind, FxKind::Filter) {
-                let sub = module.params.get(at + FX_SUB).copied().unwrap_or(0.0);
-                let p1 = module.params.get(at + FX_P1).copied().unwrap_or(0.5);
-                let p2 = module.params.get(at + FX_P2).copied().unwrap_or(0.2);
-                let mix = module.params.get(at + FX_MIX).copied().unwrap_or(1.0);
-                let f_kind = FilterKind::from_param(sub);
-                let fc = 20.0 * 2.0f32.powf(10.0 * p1);
-                let q = 0.5 * 20.0f32.powf(p2);
+        }
+    }
+
+    let steps = 96usize;
+    let pts: Vec<Pos2> = (0..steps)
+        .map(|s| {
+            let t = s as f32 / (steps - 1) as f32;
+            let y = curve.value(t);
+            pos2(inner.left() + t * inner.width(), inner.bottom() - y * inner.height())
+        })
+        .collect();
+    painter.add(Shape::line(pts, Stroke::new(2.0 * px, ink)));
+
+    let ghost_fill = ink.gamma_multiply(0.35);
+    let ghost_stroke = Stroke::new(1.2 * px, colors.text.to_color32().gamma_multiply(0.55));
+    for i in 0..curve.len().saturating_sub(1) {
+        let (x0, _) = curve.point(i);
+        let (x1, _) = curve.point(i + 1);
+        if (x1 - x0).abs() < 0.02 {
+            continue;
+        }
+        let mid_x = 0.5 * (x0 + x1);
+        let mid_y = curve.value(mid_x);
+        let mid_pos = pos2(
+            inner.left() + mid_x * inner.width(),
+            inner.bottom() - mid_y * inner.height(),
+        );
+        painter.circle_filled(mid_pos, 3.8 * px, ghost_fill);
+        painter.circle_stroke(mid_pos, 3.8 * px, ghost_stroke);
+    }
+
+    for i in 0..curve.len() {
+        let (px_norm, py_norm) = curve.point(i);
+        let pt = pos2(
+            inner.left() + px_norm * inner.width(),
+            inner.bottom() - py_norm * inner.height(),
+        );
+        painter.circle_filled(pt, 4.5 * px, ink);
+        painter.circle_stroke(pt, 4.5 * px, Stroke::new(1.5 * px, colors.text.to_color32()));
+    }
+
+    changed
+}
+
+fn draw_fx_frame_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 0, ink) }
+fn draw_fx_frame_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 1, ink) }
+fn draw_fx_frame_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 2, ink) }
+fn draw_fx_frame_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 3, ink) }
+fn draw_fx_frame_4(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 4, ink) }
+fn draw_fx_frame_5(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 5, ink) }
+fn draw_fx_frame_6(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 6, ink) }
+fn draw_fx_frame_7(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 7, ink) }
+fn draw_fx_frame_8(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 8, ink) }
+fn draw_fx_frame_9(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 9, ink) }
+fn draw_fx_frame_10(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 10, ink) }
+fn draw_fx_frame_11(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 11, ink) }
+
+fn draw_fx_frame(
+    ui: &mut Ui,
+    cx: &UiCtx,
+    r: Rect,
+    module: &ModuleInstance,
+    slot: usize,
+    ink: Color32,
+) -> Vec<usize> {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    let at = param::fx_at(slot);
+    let on = module.params.get(at + FX_ON).copied().unwrap_or(1.0) >= 0.5;
+    let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
+    let lit = on && !matches!(kind, FxKind::Empty);
+
+    let bg = if lit {
+        colors.control_fill.to_color32()
+    } else {
+        colors.control_fill.to_color32().gamma_multiply(0.55)
+    };
+    let border = if lit {
+        Stroke::new(1.5 * px, ink)
+    } else {
+        Stroke::new(px, colors.text.to_color32().gamma_multiply(0.22))
+    };
+    painter.rect(r, 5.0 * px, bg, border, eframe::egui::StrokeKind::Inside);
+    Vec::new()
+}
+
+fn draw_fx_swap_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 0, ink) }
+fn draw_fx_swap_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 1, ink) }
+fn draw_fx_swap_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 2, ink) }
+fn draw_fx_swap_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 3, ink) }
+fn draw_fx_swap_4(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 4, ink) }
+fn draw_fx_swap_5(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 5, ink) }
+fn draw_fx_swap_6(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 6, ink) }
+fn draw_fx_swap_7(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 7, ink) }
+fn draw_fx_swap_8(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 8, ink) }
+fn draw_fx_swap_9(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 9, ink) }
+fn draw_fx_swap_10(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 10, ink) }
+fn draw_fx_swap_11(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 11, ink) }
+
+fn draw_fx_swap(
+    ui: &mut Ui,
+    cx: &UiCtx,
+    r: Rect,
+    module: &mut ModuleInstance,
+    slot: usize,
+    ink: Color32,
+) -> Vec<usize> {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    let half_h = r.height() * 0.5;
+    let up_r = Rect::from_min_max(r.min, pos2(r.max.x, r.min.y + half_h)).shrink(1.5 * px);
+    let dn_r = Rect::from_min_max(pos2(r.min.x, r.min.y + half_h), r.max).shrink(1.5 * px);
+
+    let fill = colors.background.to_color32().gamma_multiply(0.65);
+    let tri = 4.0 * px;
+    let mut changed = Vec::new();
+
+    if slot > 0 {
+        painter.rect_filled(up_r, 3.0 * px, fill);
+        let c = up_r.center();
+        painter.add(Shape::convex_polygon(
+            vec![pos2(c.x, c.y - tri), pos2(c.x - tri, c.y + tri * 0.7), pos2(c.x + tri, c.y + tri * 0.7)],
+            ink,
+            Stroke::NONE,
+        ));
+        let resp = ui.interact(up_r, ui.id().with(("ds_fx_up", slot)), Sense::click());
+        if resp.clicked() {
+            let a = param::fx_at(slot);
+            let b = param::fx_at(slot - 1);
+            for k in 0..11 {
+                module.params.swap(a + k, b + k);
+                changed.push(a + k);
+                changed.push(b + k);
+            }
+        }
+    }
+    if slot < 11 {
+        painter.rect_filled(dn_r, 3.0 * px, fill);
+        let c = dn_r.center();
+        painter.add(Shape::convex_polygon(
+            vec![pos2(c.x, c.y + tri), pos2(c.x - tri, c.y - tri * 0.7), pos2(c.x + tri, c.y - tri * 0.7)],
+            ink,
+            Stroke::NONE,
+        ));
+        let resp = ui.interact(dn_r, ui.id().with(("ds_fx_dn", slot)), Sense::click());
+        if resp.clicked() {
+            let a = param::fx_at(slot);
+            let b = param::fx_at(slot + 1);
+            for k in 0..11 {
+                module.params.swap(a + k, b + k);
+                changed.push(a + k);
+                changed.push(b + k);
+            }
+        }
+    }
+    changed
+}
+
+fn draw_fx_graph(
+    ui: &mut Ui,
+    cx: &UiCtx,
+    _id: Id,
+    r: Rect,
+    module: &mut ModuleInstance,
+    state: &mut PanelState,
+    ink: Color32,
+) -> Vec<usize> {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let painter = ui.painter();
+    painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
+
+    let inner = r.shrink(6.0 * px);
+    if inner.width() <= 6.0 || inner.height() <= 6.0 {
+        return Vec::new();
+    }
+
+    let grid = Stroke::new(px, colors.background.to_color32());
+    painter.hline(inner.x_range(), inner.center().y, grid);
+    for g in [0.25, 0.5, 0.75] {
+        painter.vline(inner.left() + g * inner.width(), inner.y_range(), grid);
+    }
+
+    let page = state.settings.get(&64100).copied().unwrap_or(0.0).round() as usize;
+    let start_slot = (page.min(5)) * 2;
+
+    let mut target: Option<(usize, FxKind)> = None;
+    for s in start_slot..start_slot + 2 {
+        let at = param::fx_at(s);
+        let on = module.params.get(at + FX_ON).copied().unwrap_or(1.0) >= 0.5;
+        let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
+        if on && matches!(kind, FxKind::Eq3 | FxKind::Filter) {
+            target = Some((s, kind));
+            break;
+        }
+    }
+
+    let font = cx.m.font_id(FontSize::Pt8);
+    let Some((slot, kind)) = target else {
+        painter.text(
+            inner.center(),
+            Align2::CENTER_CENTER,
+            "FX Chain · Select 3-Band EQ or Filter to preview curve",
+            font,
+            colors.text.to_color32().gamma_multiply(0.55),
+        );
+        return Vec::new();
+    };
+
+    let at = param::fx_at(slot);
+    let sub = module.params.get(at + FX_SUB).copied().unwrap_or(0.0);
+    let p1 = module.params.get(at + FX_P1).copied().unwrap_or(0.5);
+    let p2 = module.params.get(at + FX_P2).copied().unwrap_or(0.5);
+    let p3 = module.params.get(at + FX_P3).copied().unwrap_or(0.5);
+    let p4 = module.params.get(at + FX_P4).copied().unwrap_or(0.5);
+    let p5 = module.params.get(at + FX_P5).copied().unwrap_or(0.5);
+    let p6 = module.params.get(at + FX_P6).copied().unwrap_or(0.5);
+    let p7 = module.params.get(at + FX_P7).copied().unwrap_or(0.25);
+
+    let steps = 96usize;
+    let mut points = Vec::with_capacity(steps);
+
+    match kind {
+        FxKind::Eq3 => {
+            let f1 = 20.0 * 2.0f32.powf(10.0 * p1);
+            let f2 = 20.0 * 2.0f32.powf(10.0 * p2);
+            let f3 = 20.0 * 2.0f32.powf(10.0 * p3);
+            let g1 = (p4 * 2.0 - 1.0) * 15.0;
+            let g2 = (p5 * 2.0 - 1.0) * 15.0;
+            let g3 = (p6 * 2.0 - 1.0) * 15.0;
+            let q = 0.707 + 7.5 * p7 * p7;
+            let mode = choice(sub, 9);
+
+            let peak_db = |f: f32, fc: f32, gain: f32| {
+                let d = (f / fc).log2() * q.sqrt();
+                gain * (-d * d * 2.2).exp()
+            };
+            let hp_db = |f: f32, fc: f32| {
+                let w = (f / fc).max(1e-4);
+                let w2 = w * w;
+                let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
+                20.0 * (w2 / denom).max(1e-3).log10()
+            };
+            let lp_db = |f: f32, fc: f32| {
+                let w = (f / fc).max(1e-4);
+                let w2 = w * w;
+                let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
+                20.0 * (1.0 / denom).max(1e-3).log10()
+            };
+
+            for i in 0..steps {
+                let t = i as f32 / (steps - 1) as f32;
+                let f = 20.0 * 2.0f32.powf(10.0 * t);
+                let b1 = match mode {
+                    0 | 3 | 5 => g1 / (1.0 + (f / f1).powi(2)),
+                    1 | 2 | 8 => hp_db(f, f1),
+                    _ => peak_db(f, f1, g1),
+                };
+                let b2 = peak_db(f, f2, g2);
+                let b3 = match mode {
+                    0 | 2 | 7 => g3 / (1.0 + (f3 / f).powi(2)),
+                    1 | 3 | 6 => lp_db(f, f3),
+                    _ => peak_db(f, f3, g3),
+                };
+                let db = (b1 + b2 + b3).clamp(-24.0, 24.0);
+                let ny = ((db + 24.0) / 48.0).clamp(0.0, 1.0);
+                points.push(pos2(inner.left() + t * inner.width(), inner.bottom() - ny * inner.height()));
+            }
+            painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
+            painter.text(
+                pos2(inner.left() + 4.0 * px, inner.top() + 2.0 * px),
+                Align2::LEFT_TOP,
+                format!("FX {} · EQ ({} · {} · {} · Q {:.1})", slot + 1, format_hz(f1), format_hz(f2), format_hz(f3), q),
+                font,
+                colors.text.to_color32(),
+            );
+        }
+        FxKind::Filter => {
+            let f_kind = FilterKind::from_param(sub);
+            let fc = 20.0 * 2.0f32.powf(10.0 * p1);
+            let q = 0.5 * 20.0f32.powf(p2);
+            for i in 0..steps {
+                let t = i as f32 / (steps - 1) as f32;
+                let f = 20.0 * 2.0f32.powf(10.0 * t);
                 let w = (f / fc).max(1e-4);
                 let w2 = w * w;
                 let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
@@ -1372,24 +1474,52 @@ fn draw_fx_graph(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, module: &mut ModuleI
                     FilterKind::Bp24 => ((w / q) / denom).powi(2),
                     FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
                     FilterKind::Comb => 0.35 + (0.25 + 0.72 * p2) * (PI * f / fc).cos().abs(),
-                    FilterKind::Formant => 0.4 + 0.6 * (PI * f / fc).sin().abs(),
-                    FilterKind::Allpass => 0.7 + 0.3 * p2,
-                    FilterKind::Phaser => 0.5 + (0.25 + 0.5 * p2) * (PI * f / fc).sin().abs(),
+                    FilterKind::Formant => {
+                        let mut sum = 0.08f32;
+                        let fq = 3.0 + 9.0 * p2;
+                        for (mult, weight) in [(1.0f32, 1.0f32), (2.15, 0.8), (3.4, 0.55)] {
+                            let wf = (f / (fc * mult)).max(1e-4);
+                            let wf2 = wf * wf;
+                            let df = ((1.0 - wf2).powi(2) + (wf / fq).powi(2)).sqrt().max(1e-4);
+                            sum += weight * ((wf / fq) / df);
+                        }
+                        sum
+                    }
+                    FilterKind::Allpass => {
+                        let phase_shift = (-2.0 * (w / q).atan2(1.0 - w2)) / PI;
+                        1.0 + 0.55 * (0.25 + 0.75 * p2) * phase_shift
+                    }
+                    FilterKind::Phaser => {
+                        let oct = (f / fc).max(1e-4).log2();
+                        let notches = (oct * PI * 1.5).cos().abs();
+                        (1.0 - (0.35 + 0.6 * p2) * (1.0 - notches)).max(0.08)
+                    }
                 };
-                gain *= 1.0 - mix + mix * mag;
+                let db = (20.0 * mag.max(1e-3).log10() + p3 * 6.0).clamp(-36.0, 24.0);
+                let ny = ((db + 36.0) / 60.0).clamp(0.0, 1.0);
+                points.push(pos2(inner.left() + t * inner.width(), inner.bottom() - ny * inner.height()));
             }
+            painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
+            painter.text(
+                pos2(inner.left() + 4.0 * px, inner.top() + 2.0 * px),
+                Align2::LEFT_TOP,
+                format!("FX {} · Filter ({} · Res {:.0}%)", slot + 1, format_hz(fc), p2 * 100.0),
+                font,
+                colors.text.to_color32(),
+            );
         }
-        let db = (20.0 * gain.max(1e-3).log10()).clamp(-24.0, 24.0);
-        let norm_y = ((db + 24.0) / 48.0).clamp(0.0, 1.0);
-        pts.push(pos2(inner.left() + t * inner.width(), inner.bottom() - norm_y * inner.height()));
+        _ => {}
     }
-    painter.add(Shape::line(pts, Stroke::new(1.8 * px, ink)));
+
     Vec::new()
 }
 
 #[cfg(test)]
-pub(super) const REFERENCE: Reference = Reference {
-    content: (16.0, 16.0),
-    rects: &[],
+pub const REFERENCE: Reference = Reference {
+    size: [16.96, 19.2],
+    settings: &[],
+    cases: &[],
 };
 
+
+                    
