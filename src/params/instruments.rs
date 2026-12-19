@@ -1130,6 +1130,9 @@ const DS_MOD_DESTS: &[&str] = &[
     "FX 10 P1", "FX 10 P2", "FX 10 P3", "FX 10 P4", "FX 10 P5", "FX 10 P6", "FX 10 P7", "FX 10 Mix",
     "FX 11 P1", "FX 11 P2", "FX 11 P3", "FX 11 P4", "FX 11 P5", "FX 11 P6", "FX 11 P7", "FX 11 Mix",
     "FX 12 P1", "FX 12 P2", "FX 12 P3", "FX 12 P4", "FX 12 P5", "FX 12 P6", "FX 12 P7", "FX 12 Mix",
+        "C WT Pos", "C Pitch", "C Level", "C Detune", "C Sync", "C Warp", "C FM Depth",
+    "A Sample Start", "B Sample Start", "C Sample Start",
+    "Filter 2 Cutoff", "Filter 2 Res",
 ];
 const DS_LFO_BEATS: &[&str] = &[
     "1/8", "1/4", "1/2", "3/4", "1/1", "2/1", "4/1", "8/1", "16/1", "32/1",
@@ -1154,7 +1157,7 @@ const DEWSERUM: &[P] = &[
     P::plain("Osc B Detune", 0.25), // 14
     P::plain("Osc B Blend", 1.0), // 15
     P::plain("Osc B Width", 0.5), // 16
-    P::menu("Filter Type", 0.0, &["LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "Notch", "Comb"]), // 17
+P::menu("Filter Type", 0.0, &["LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24", "Notch", "Comb", "Formant", "Allpass", "Phaser"]), // 17
     P::cont(
         "Cutoff",
         0.85,
@@ -1279,16 +1282,16 @@ const DEWSERUM: &[P] = &[
     P::plain("Osc B Sync", 0.0), // 227
     P::plain("Osc A FM", 0.0), // 228
         P::menu(
-        "Osc A Warp Mode",
-        0.0,
-        &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror"],
-    ), // 229
-    P::plain("Osc A Warp", 0.0), // 230
-    P::menu(
-        "Osc B Warp Mode",
-        0.0,
-        &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror"],
-    ), // 231
+    "Osc A Warp Mode",
+    0.0,
+    &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize", "Remap 1", "Remap 2", "FM Sub"],
+), // 229
+P::plain("Osc A Warp", 0.0), // 230
+P::menu(
+    "Osc B Warp Mode",
+    0.0,
+    &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize", "Remap 1", "Remap 2", "FM Sub"],
+), // 231
     P::plain("Osc B Warp", 0.0), // 232
     P::menu("Sub Shape", 0.0, &["Sine", "Triangle", "Saw", "Square"]), // 233
     P::menu("Sub Octave", 0.5, &["-2 Oct", "-1 Oct", "0 Oct"]), // 234
@@ -1375,6 +1378,87 @@ const DEWSERUM: &[P] = &[
     P::menu("FX 10 Type", 0.0, &["Empty", "Hyper/Dim", "Distortion", "Filter", "Chorus/Flng", "Delay", "Reverb", "3-Band EQ", "Comp / OTT", "Convolver"]), P::toggle("FX 10 On", 1.0), P::menu("FX 10 Mode", 0.0, &["LowSh+Pk+HiSh", "HP+Pk+LP", "HP+Pk+HiSh", "LowSh+Pk+LP", "3x Peak", "LowSh+2xPk", "2xPk+LP", "2xPk+HiSh", "HP+2xPk"]), P::plain("FX 10 P1", 0.5), P::plain("FX 10 P2", 0.5), P::plain("FX 10 P3", 0.5), P::plain("FX 10 P4", 0.5), P::plain("FX 10 P5", 0.5), P::plain("FX 10 P6", 0.5), P::plain("FX 10 P7", 0.25), P::plain("FX 10 Mix", 0.5),
     P::menu("FX 11 Type", 0.0, &["Empty", "Hyper/Dim", "Distortion", "Filter", "Chorus/Flng", "Delay", "Reverb", "3-Band EQ", "Comp / OTT", "Convolver"]), P::toggle("FX 11 On", 1.0), P::menu("FX 11 Mode", 0.0, &["LowSh+Pk+HiSh", "HP+Pk+LP", "HP+Pk+HiSh", "LowSh+Pk+LP", "3x Peak", "LowSh+2xPk", "2xPk+LP", "2xPk+HiSh", "HP+2xPk"]), P::plain("FX 11 P1", 0.5), P::plain("FX 11 P2", 0.5), P::plain("FX 11 P3", 0.5), P::plain("FX 11 P4", 0.5), P::plain("FX 11 P5", 0.5), P::plain("FX 11 P6", 0.5), P::plain("FX 11 P7", 0.25), P::plain("FX 11 Mix", 0.5),
     P::menu("FX 12 Type", 0.0, &["Empty", "Hyper/Dim", "Distortion", "Filter", "Chorus/Flng", "Delay", "Reverb", "3-Band EQ", "Comp / OTT", "Convolver"]), P::toggle("FX 12 On", 1.0), P::menu("FX 12 Mode", 0.0, &["LowSh+Pk+HiSh", "HP+Pk+LP", "HP+Pk+HiSh", "LowSh+Pk+LP", "3x Peak", "LowSh+2xPk", "2xPk+LP", "2xPk+HiSh", "HP+2xPk"]), P::plain("FX 12 P1", 0.5), P::plain("FX 12 P2", 0.5), P::plain("FX 12 P3", 0.5), P::plain("FX 12 P4", 0.5), P::plain("FX 12 P5", 0.5), P::plain("FX 12 P6", 0.5), P::plain("FX 12 P7", 0.25), P::plain("FX 12 Mix", 0.5),
+        // DewSerum 2: OSC C (562..=574)
+    P::plain("Osc C Level", 0.0), // 562
+    P::cont("Osc C WT Pos", 0.0, Display::Generic), // 563
+    P::cont("Osc C Pitch", 0.5, Display::linear(-24.0, 24.0, 0, " st")), // 564
+    P::cont("Osc C Fine", 0.5, Display::linear(-100.0, 100.0, 0, " ct")), // 565
+    P::menu("Osc C Unison", 0.0, &["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]), // 566
+    P::plain("Osc C Detune", 0.25), // 567
+    P::plain("Osc C Blend", 1.0), // 568
+    P::plain("Osc C Width", 0.5), // 569
+    P::menu(
+        "Osc C Table",
+        0.0,
+        &[
+            "Basic Shapes",
+            "Analog PWM 02",
+            "Analog PWM 05",
+            "Analog Square 05",
+            "FM 01",
+            "FM 05",
+            "Growl 01",
+            "Growl 02",
+            "Growl 03",
+            "Growl 12",
+            "Hyper 04",
+            "Hyper 05",
+            "Hyper 06",
+            "Hyper 07",
+            "Custom (My Wavetables)",
+        ],
+    ), // 570
+    P::plain("Osc C Sync", 0.0), // 571
+    P::menu(
+        "Osc C Warp Mode",
+        0.0,
+        &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize", "Remap 1", "Remap 2", "FM Sub"],
+    ), // 572
+    P::plain("Osc C Warp", 0.0), // 573
+    P::plain("Osc C FM", 0.0), // 574
+    // Phase & Unison Phase Rand (575..=583)
+    P::cont("Osc A Phase", 0.0, Display::linear(0.0, 360.0, 0, "°")), // 575
+    P::plain("Osc A Phase Rand", 0.0), // 576
+    P::plain("Osc A Uni Phase", 1.0), // 577
+    P::cont("Osc B Phase", 0.0, Display::linear(0.0, 360.0, 0, "°")), // 578
+    P::plain("Osc B Phase Rand", 0.0), // 579
+    P::plain("Osc B Uni Phase", 1.0), // 580
+    P::cont("Osc C Phase", 0.0, Display::linear(0.0, 360.0, 0, "°")), // 581
+    P::plain("Osc C Phase Rand", 0.0), // 582
+    P::plain("Osc C Uni Phase", 1.0), // 583
+    // Sampler Mode per OSC (584..=598)
+    P::menu("Osc A Mode", 0.0, &["Wavetable", "Sampler"]), // 584
+    P::plain("Osc A Sample Start", 0.0), // 585
+    P::toggle("Osc A Sample Loop", 1.0), // 586
+    P::toggle("Osc A Sample Rev", 0.0), // 587
+    P::toggle("Osc A Pitch Track", 1.0), // 588
+    P::menu("Osc B Mode", 0.0, &["Wavetable", "Sampler"]), // 589
+    P::plain("Osc B Sample Start", 0.0), // 590
+    P::toggle("Osc B Sample Loop", 1.0), // 591
+    P::toggle("Osc B Sample Rev", 0.0), // 592
+    P::toggle("Osc B Pitch Track", 1.0), // 593
+    P::menu("Osc C Mode", 0.0, &["Wavetable", "Sampler"]), // 594
+    P::plain("Osc C Sample Start", 0.0), // 595
+    P::toggle("Osc C Sample Loop", 1.0), // 596
+    P::toggle("Osc C Sample Rev", 0.0), // 597
+    P::toggle("Osc C Pitch Track", 1.0), // 598
+    // Filter 2 & Routing (599..=605)
+    P::toggle("Filter 2 Enable", 0.0), // 599
+    P::menu("Filter 2 Type", 0.0, &["LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24", "Notch", "Comb", "Formant", "Allpass", "Phaser"]), // 600
+    P::cont(
+        "Filter 2 Cutoff",
+        0.85,
+        Display::Freq {
+            min: 20.0,
+            max: 20_480.0,
+            hz_decimals: 0,
+            khz_decimals: 2,
+        },
+    ), // 601
+    P::plain("Filter 2 Res", 0.15), // 602
+    P::plain("Filter 2 Drive", 0.0), // 603
+    P::plain("Filter 2 Key Track", 0.0), // 604
+    P::menu("Filter Routing", 0.0, &["Serial", "Parallel"]), // 605
 ];
 
 pub static MODULES: &[ModuleSpec] = &[
@@ -1428,11 +1512,11 @@ pub static MODULES: &[ModuleSpec] = &[
         SOUNDFONT_PLAYER,
         &[],
     ),
-    ModuleSpec::instrument(
+        ModuleSpec::instrument(
         53,
         "DewSerum",
         "DewSerum",
         DEWSERUM,
-        &["OSC A", "OSC B", "SUB/NOISE", "FILTER", "ENV", "LFO", "MATRIX", "FX", "MASTER"],
-),
+        &["OSCs", "SUB/NOISE", "FILTER", "ENV", "LFO", "MATRIX", "FX", "MASTER"],
+    ),
 ];
