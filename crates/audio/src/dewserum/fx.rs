@@ -283,12 +283,12 @@ impl FilterFxState {
                     self.f2[1usize].process(self.f1[1usize].process(dr)),
                 )
             }
-            FilterKind::Bp12 => {
+            FilterKind::Bp12 | FilterKind::Bp24 | FilterKind::Formant => {
                 self.f1[0usize].set_filter_response(Response::BandPass, cutoff, q, sr);
                 self.f1[1usize].set_filter_response(Response::BandPass, cutoff, q, sr);
                 (self.f1[0usize].process(dl), self.f1[1usize].process(dr))
             }
-            FilterKind::Notch => {
+            FilterKind::Notch | FilterKind::Allpass | FilterKind::Phaser => {
                 let bw = (1.2 - 0.9 * r_clamped).max(0.15);
                 self.f1[0usize].set_parametric_response(Response::Peak, cutoff, bw, -36.0, sr);
                 self.f1[1usize].set_parametric_response(Response::Peak, cutoff, bw, -36.0, sr);
