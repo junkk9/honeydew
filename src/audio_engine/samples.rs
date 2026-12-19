@@ -244,7 +244,31 @@ pub(crate) fn dewserum_table_path(module: &ModuleInstance, osc: usize) -> Option
         return None;
     }
     let blob = module.file.custom_data.as_deref()?;
-    let tag = if osc == 0 { *b"WTA " } else { *b"WTB " };
+    let tag = match osc {
+        0 => *b"WTA ",
+        1 => *b"WTB ",
+        _ => *b"WTC ",
+    };
+    let mut chunks = ChunkIter::new(blob, "CSTM").map_while(Result::ok);
+    let path = chunks
+        .find(|c| c.id == tag)?
+        .reader()
+        .content_path32()
+        .ok()?;
+    let (ContentPath::Shorthand { relative: text, .. } | ContentPath::Plain(text)) = &path;
+    (!text.is_empty()).then_some(path)
+}
+
+pub(crate) fn dewserum_sample_path(module: &ModuleInstance, osc: usize) -> Option<ContentPath> {
+    if module.type_id != 53 {
+        return None;
+    }
+    let blob = module.file.custom_data.as_deref()?;
+    let tag = match osc {
+        0 => *b"SMA ",
+        1 => *b"SMB ",
+        _ => *b"SMC ",
+    };
     let mut chunks = ChunkIter::new(blob, "CSTM").map_while(Result::ok);
     let path = chunks
         .find(|c| c.id == tag)?
@@ -257,10 +281,14 @@ pub(crate) fn dewserum_table_path(module: &ModuleInstance, osc: usize) -> Option
 
 fn dewserum_tables(channel: &Channel, refs: &mut Refs) {
     for module in &channel.rack.modules {
-        for osc in 0..2 {
+        for osc in 0..3 {
             if let Some(path) = dewserum_table_path(module, osc) {
+                refs.add(SampleKey::of_path(&path));
+            }
+            if let Some(path) = dewserum_sample_path(module, osc) {
                 refs.add(SampleKey::of_path(&path));
             }
         }
     }
 }
+
