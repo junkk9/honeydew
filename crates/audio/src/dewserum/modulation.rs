@@ -678,7 +678,7 @@ pub enum ModDest {
     Fx10P1, Fx10P2, Fx10P3, Fx10P4, Fx10P5, Fx10P6, Fx10P7, Fx10Mix,
     Fx11P1, Fx11P2, Fx11P3, Fx11P4, Fx11P5, Fx11P6, Fx11P7, Fx11Mix,
     Fx12P1, Fx12P2, Fx12P3, Fx12P4, Fx12P5, Fx12P6, Fx12P7, Fx12Mix,
-    // DewSerum 2 additions (124..=135)
+    // DewSerum 2 (124..=135)
     OscCWtPos,
     OscCPitch,
     OscCLevel,
@@ -691,9 +691,26 @@ pub enum ModDest {
     OscCSampleStart,
     Filter2Cutoff,
     Filter2Resonance,
+    // DewSerum 2.1: Warp 2, Filter Fc2/Drive, Sampler Stretch/Pan (136..=151)
+    OscAWarp2,
+    OscBWarp2,
+    OscCWarp2,
+    OscAPan,
+    OscBPan,
+    OscCPan,
+    OscAStretch,
+    OscBStretch,
+    OscCStretch,
+    Filter1Drive,
+    Filter1Fc2,
+    Filter2Drive,
+    Filter2Fc2,
+    OscAPhase,
+    OscBPhase,
+    OscCPhase,
 }
 
-pub const DEST_COUNT: usize = 136;
+pub const DEST_COUNT: usize = 152;
 
 impl ModDest {
     pub const ALL: [ModDest; DEST_COUNT] = [
@@ -749,12 +766,28 @@ impl ModDest {
         Self::OscCSampleStart,
         Self::Filter2Cutoff,
         Self::Filter2Resonance,
+        Self::OscAWarp2,
+        Self::OscBWarp2,
+        Self::OscCWarp2,
+        Self::OscAPan,
+        Self::OscBPan,
+        Self::OscCPan,
+        Self::OscAStretch,
+        Self::OscBStretch,
+        Self::OscCStretch,
+        Self::Filter1Drive,
+        Self::Filter1Fc2,
+        Self::Filter2Drive,
+        Self::Filter2Fc2,
+        Self::OscAPhase,
+        Self::OscBPhase,
+        Self::OscCPhase,
     ];
 
     pub const NAMES: [&'static str; DEST_COUNT] = [
         "None",
         "A WT Pos", "B WT Pos", "Cutoff", "Resonance", "A Pitch", "B Pitch", "A Level", "B Level",
-        "A Detune", "B Detune", "A Sync", "B Sync", "A FM Depth", "A Warp", "B Warp", "Sub Level",
+        "A Detune", "B Detune", "A Sync", "B Sync", "A FM Depth", "A Warp 1", "B Warp 1", "Sub Level",
         "Noise Color", "Noise Level", "Glide Time",
         "LFO 1 Rate", "LFO 2 Rate", "LFO 3 Rate", "LFO 4 Rate",
         "LFO 5 Rate", "LFO 6 Rate", "LFO 7 Rate", "LFO 8 Rate",
@@ -770,9 +803,15 @@ impl ModDest {
         "FX 10 P1", "FX 10 P2", "FX 10 P3", "FX 10 P4", "FX 10 P5", "FX 10 P6", "FX 10 P7", "FX 10 Mix",
         "FX 11 P1", "FX 11 P2", "FX 11 P3", "FX 11 P4", "FX 11 P5", "FX 11 P6", "FX 11 P7", "FX 11 Mix",
         "FX 12 P1", "FX 12 P2", "FX 12 P3", "FX 12 P4", "FX 12 P5", "FX 12 P6", "FX 12 P7", "FX 12 Mix",
-        "C WT Pos", "C Pitch", "C Level", "C Detune", "C Sync", "C Warp", "C FM Depth",
+        "C WT Pos", "C Pitch", "C Level", "C Detune", "C Sync", "C Warp 1", "C FM Depth",
         "A Sample Start", "B Sample Start", "C Sample Start",
         "Filter 2 Cutoff", "Filter 2 Res",
+        "A Warp 2", "B Warp 2", "C Warp 2",
+        "A Pan", "B Pan", "C Pan",
+        "A Stretch", "B Stretch", "C Stretch",
+        "Filter 1 Drive", "Filter 1 Fc2",
+        "Filter 2 Drive", "Filter 2 Fc2",
+        "A Phase", "B Phase", "C Phase",
     ];
 
     pub fn from_param(v: f32) -> Self {
