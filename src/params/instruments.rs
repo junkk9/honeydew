@@ -1132,7 +1132,12 @@ const DS_MOD_DESTS: &[&str] = &[
     "FX 12 P1", "FX 12 P2", "FX 12 P3", "FX 12 P4", "FX 12 P5", "FX 12 P6", "FX 12 P7", "FX 12 Mix",
         "C WT Pos", "C Pitch", "C Level", "C Detune", "C Sync", "C Warp", "C FM Depth",
     "A Sample Start", "B Sample Start", "C Sample Start",
-    "Filter 2 Cutoff", "Filter 2 Res",
+    "Filter 2 Cutoff", "Filter 2 Res", "A Warp 2", "B Warp 2", "C Warp 2",
+    "A Pan", "B Pan", "C Pan",
+    "A Stretch", "B Stretch", "C Stretch",
+    "Filter 1 Drive", "Filter 1 Fc2",
+    "Filter 2 Drive", "Filter 2 Fc2",
+    "A Phase", "B Phase", "C Phase",
 ];
 const DS_LFO_BEATS: &[&str] = &[
     "1/8", "1/4", "1/2", "3/4", "1/1", "2/1", "4/1", "8/1", "16/1", "32/1",
@@ -1157,7 +1162,7 @@ const DEWSERUM: &[P] = &[
     P::plain("Osc B Detune", 0.25), // 14
     P::plain("Osc B Blend", 1.0), // 15
     P::plain("Osc B Width", 0.5), // 16
-P::menu("Filter Type", 0.0, &["LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24", "Notch", "Comb", "Formant", "Allpass", "Phaser"]), // 17
+    P::menu("Filter Type", 0.0, DS_FILTER_NAMES), // 17
     P::cont(
         "Cutoff",
         0.85,
@@ -1281,17 +1286,9 @@ P::menu("Filter Type", 0.0, &["LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 2
     P::plain("Osc A Sync", 0.0), // 226
     P::plain("Osc B Sync", 0.0), // 227
     P::plain("Osc A FM", 0.0), // 228
-        P::menu(
-    "Osc A Warp Mode",
-    0.0,
-    &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize", "Remap 1", "Remap 2", "FM Sub"],
-), // 229
+        P::menu("Osc A Warp Mode", 0.0, DS_WARP_NAMES), // 229
 P::plain("Osc A Warp", 0.0), // 230
-P::menu(
-    "Osc B Warp Mode",
-    0.0,
-    &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize", "Remap 1", "Remap 2", "FM Sub"],
-), // 231
+    P::menu("Osc B Warp Mode", 0.0, DS_WARP_NAMES), // 231
     P::plain("Osc B Warp", 0.0), // 232
     P::menu("Sub Shape", 0.0, &["Sine", "Triangle", "Saw", "Square"]), // 233
     P::menu("Sub Octave", 0.5, &["-2 Oct", "-1 Oct", "0 Oct"]), // 234
@@ -1409,11 +1406,7 @@ P::menu(
         ],
     ), // 570
     P::plain("Osc C Sync", 0.0), // 571
-    P::menu(
-        "Osc C Warp Mode",
-        0.0,
-        &["Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize", "Remap 1", "Remap 2", "FM Sub"],
-    ), // 572
+        P::menu("Osc C Warp Mode", 0.0, DS_WARP_NAMES), // 572
     P::plain("Osc C Warp", 0.0), // 573
     P::plain("Osc C FM", 0.0), // 574
     // Phase & Unison Phase Rand (575..=583)
@@ -1444,7 +1437,7 @@ P::menu(
     P::toggle("Osc C Pitch Track", 1.0), // 598
     // Filter 2 & Routing (599..=605)
     P::toggle("Filter 2 Enable", 0.0), // 599
-    P::menu("Filter 2 Type", 0.0, &["LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24", "Notch", "Comb", "Formant", "Allpass", "Phaser"]), // 600
+  P::menu("Filter 2 Type", 0.0, DS_FILTER_NAMES), // 600
     P::cont(
         "Filter 2 Cutoff",
         0.85,
@@ -1459,6 +1452,27 @@ P::menu(
     P::plain("Filter 2 Drive", 0.0), // 603
     P::plain("Filter 2 Key Track", 0.0), // 604
     P::menu("Filter Routing", 0.0, &["Serial", "Parallel"]), // 605
+        // DewSerum 2.1: Dual Warp, Pan, DewWarp Sampler & Filter Fc2/Morph (606..=625)
+    P::menu("Osc A Warp 2 Mode", 0.0, DS_WARP_NAMES), // 606
+    P::plain("Osc A Warp 2", 0.0), // 607
+    P::menu("Osc B Warp 2 Mode", 0.0, DS_WARP_NAMES), // 608
+    P::plain("Osc B Warp 2", 0.0), // 609
+    P::menu("Osc C Warp 2 Mode", 0.0, DS_WARP_NAMES), // 610
+    P::plain("Osc C Warp 2", 0.0), // 611
+    P::cont("Osc A Pan", 0.5, Display::Pan), // 612
+    P::cont("Osc B Pan", 0.5, Display::Pan), // 613
+    P::cont("Osc C Pan", 0.5, Display::Pan), // 614
+    P::menu("Osc A Time Warp", 0.0, &["RePitch", "Beats", "Tones", "Complex", "Complex Pro"]), // 615
+    P::cont("Osc A Stretch", 0.5, Display::linear(0.25, 4.0, 2, "x")), // 616
+    P::plain("Osc A X-Fade", 0.1), // 617
+    P::menu("Osc B Time Warp", 0.0, &["RePitch", "Beats", "Tones", "Complex", "Complex Pro"]), // 618
+    P::cont("Osc B Stretch", 0.5, Display::linear(0.25, 4.0, 2, "x")), // 619
+    P::plain("Osc B X-Fade", 0.1), // 620
+    P::menu("Osc C Time Warp", 0.0, &["RePitch", "Beats", "Tones", "Complex", "Complex Pro"]), // 621
+    P::cont("Osc C Stretch", 0.5, Display::linear(0.25, 4.0, 2, "x")), // 622
+    P::plain("Osc C X-Fade", 0.1), // 623
+    P::plain("Filter 1 Fc2", 0.5), // 624
+    P::plain("Filter 2 Fc2", 0.5), // 625
 ];
 
 pub static MODULES: &[ModuleSpec] = &[
