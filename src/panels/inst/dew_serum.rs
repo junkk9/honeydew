@@ -343,51 +343,51 @@ fn sub_noise_page() -> Part {
 fn filter_page() -> Part {
     let f1 = vstack([
         hstack([
-            display(30100).w(Size::U(4.6)).draw(draw_filter1_selector),
-            spacer(30105),
+            display(35100).w(Size::U(4.6)).draw(draw_filter1_selector),
+            spacer(35105),
         ])
         .h(Size::U(1.4)),
-        display(30200)
+        display(35200)
             .margins(0.15, 0.15, 0.15, 0.15)
             .h(Size::U(6.2))
             .draw(draw_filter1_curve),
         hstack([
-            knob(30300, "Cutoff").p(param::CUTOFF),
-            knob(30400, "Resonance").p(param::RESONANCE),
-            knob(30500, "Drive").p(param::FILTER_DRIVE),
-            knob(30600, "Key Track").p(param::KEY_TRACK),
-            knob(30700, "Fc2 / Vowel").p(param::FILTER1_MORPH),
+            knob(35300, "Cutoff").p(param::CUTOFF),
+            knob(35400, "Resonance").p(param::RESONANCE),
+            knob(35500, "Drive").p(param::FILTER_DRIVE),
+            knob(35600, "Key Track").p(param::KEY_TRACK),
+            knob(35700, "Fc2 / Vowel").p(param::FILTER1_MORPH),
         ])
         .h(Size::U(4.8)),
     ])
-    .show(Show::Setting(30050, 0));
+    .show(Show::Setting(35050, 0));
 
     let f2 = vstack([
         hstack([
-            toggle(31050, "Enable").p(param::FILTER2_ENABLE).w(Size::U(2.6)),
-            display(31100).w(Size::U(4.6)).draw(draw_filter2_selector),
-            spacer(31105),
+            toggle(36050, "Enable").p(param::FILTER2_ENABLE).w(Size::U(2.6)),
+            display(36100).w(Size::U(4.6)).draw(draw_filter2_selector),
+            spacer(36105),
         ])
         .h(Size::U(1.4)),
-        display(31200)
+        display(36200)
             .margins(0.15, 0.15, 0.15, 0.15)
             .h(Size::U(6.2))
             .draw(draw_filter2_curve),
         hstack([
-            knob(31300, "Cutoff").p(param::FILTER2_CUTOFF),
-            knob(31400, "Resonance").p(param::FILTER2_RESONANCE),
-            knob(31500, "Drive").p(param::FILTER2_DRIVE),
-            knob(31600, "Key Track").p(param::FILTER2_KEY_TRACK),
-            knob(31700, "Fc2 / Vowel").p(param::FILTER2_MORPH),
+            knob(36300, "Cutoff").p(param::FILTER2_CUTOFF),
+            knob(36400, "Resonance").p(param::FILTER2_RESONANCE),
+            knob(36500, "Drive").p(param::FILTER2_DRIVE),
+            knob(36600, "Key Track").p(param::FILTER2_KEY_TRACK),
+            knob(36700, "Fc2 / Vowel").p(param::FILTER2_MORPH),
         ])
         .h(Size::U(4.8)),
     ])
-    .show(Show::Setting(30050, 1));
+    .show(Show::Setting(35050, 1));
 
     vstack([
         hstack([
-            list(30050, FILTER_SUB_TABS, Bar::Bottom).w(Size::Flex(1.4)),
-            list(30060, "Serial · Parallel", Bar::Bottom)
+            list(35050, FILTER_SUB_TABS, Bar::Bottom).w(Size::Flex(1.4)),
+            list(35060, "Serial · Parallel", Bar::Bottom)
                 .p(param::FILTER_ROUTING)
                 .w(Size::Flex(1.0)),
         ])
