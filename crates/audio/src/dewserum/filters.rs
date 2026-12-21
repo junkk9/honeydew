@@ -621,7 +621,7 @@ fn comb_params(kind: FilterKind, r: &Resolved) -> Option<CombParams> {
         FilterKind::FlangerPlus => (r.fs / (2.0 * r.fc), 8_000.0, 0.9, 1.0, true),
         _ => return None,
     };
-    let a = (-2.0 * PI * damp_hz.min(0.45 * r.fs) / r.fs).exp();
+    let a = (-2.0 * PI * damp_hz.min(0.45_f32 * r.fs) / r.fs).exp();
     let lag = a / (1.0 - a);
     let fb = fb_scale * r.res;
     Some(CombParams {
