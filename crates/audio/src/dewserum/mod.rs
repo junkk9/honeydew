@@ -1032,26 +1032,19 @@ impl Voice {
                 }
             }
         }
-        if was_idle || !legato_retrig_skip {
-            for o in 0..3 {
-                let osc = &c.osc[o];
-                self.warper[o].reset();
-                if let Some(smp) = samples[o].as_deref() {
-                    let len = smp.len();
-                    if len > 1 {
-                        let s_norm = f64::from(osc.sample_start.clamp(0.0, 0.999));
-                        let start_frame = (s_norm * (len - 1) as f64) as usize;
-                        self.warper[o].set_loop(osc.sample_loop, start_frame, len);
-                        let seek_pos = if osc.sample_reverse {
-                            (len - 1) as f64
-                        } else {
-                            start_frame as f64
-                        };
-                        self.warper[o].seek(seek_pos);
-                    }
+            if was_idle || !legato_retrig_skip {
+        for o in 0..3 {
+            let osc = &c.osc[o];
+            if let Some(smp) = samples[o].as_deref() {
+                let len = smp.len();
+                if len > 1 {
+                    let s_norm = f64::from(osc.sample_start.clamp(0.0, 0.999));
+                    let start_frame = s_norm * (len - 1) as f64;
+                    self.warper[o].seek(start_frame);
                 }
             }
         }
+    }
         self.note = note;
         self.target_pitch = f32::from(note);
         self.current_pitch = prev_pitch.unwrap_or(self.target_pitch);
@@ -1202,31 +1195,7 @@ impl Voice {
                 self.mip_level[o][k] = WavetableBank::level_for(effective_freq, sample_rate);
             }
 
-            if osc.sampler_mode {
-                self.warper[o].set_mode(osc.time_warp_mode);
-                self.warper[o].set_formant_preserve(matches!(
-                    osc.time_warp_mode,
-                    TimeWarpMode::ComplexPro
-                ));
-                let stretch_norm = (osc.stretch + m.get(STRETCH_DEST[o])).clamp(0.0, 1.0);
-                // 0.0 -> 0.25x, 0.5 -> 1.0x, 1.0 -> 4.0x
-                let speed = 2.0_f64.powf(f64::from(stretch_norm * 4.0 - 2.0));
-                self.warper[o].set_speed(if osc.sample_reverse { -speed } else { speed });
-                let pitch_semi = if osc.sample_pitch_track {
-                    f64::from(note - 60.0)
-                } else {
-                    f64::from(osc.semitones + pitch_mod)
-                };
-                self.warper[o].set_pitch_semitones(pitch_semi);
-                if let Some(smp) = samples[o].as_deref() {
-                    let len = smp.len();
-                    if len > 1 {
-                        let s_start = (osc.sample_start + m.get(SAMPLE_START_DEST[o])).clamp(0.0, 0.999);
-                        let start_frame = (f64::from(s_start) * (len - 1) as f64) as usize;
-                        self.warper[o].set_loop(osc.sample_loop, start_frame, len);
-                    }
-                }
-            }
+            
 
             let target = level * level;
             if self.fresh {
@@ -1236,7 +1205,38 @@ impl Voice {
                 self.gain_step[o] = (target - self.gain[o]) / TICK as f32;
             }
         }
-
+        
+        if osc.sampler_mode {
+            self.warper[o].set_mode(osc.time_warp_mode);
+            self.warper[o].set_formant_preserve(if matches!(
+                osc.time_warp_mode,
+                TimeWarpMode::ComplexPro
+            ) {
+                1.0
+            } else {
+                0.0
+            });
+            let stretch_norm = (osc.stretch + m.get(STRETCH_DEST[o])).clamp(0.0, 1.0);
+            // 0.0 -> 0.25x (4.0x ratio), 0.5 -> 1.0x, 1.0 -> 4.0x (0.25x ratio)
+            let ratio = 2.0_f32.powf(2.0 - stretch_norm * 4.0);
+            self.warper[o].set_stretch_ratio(ratio);
+            let pitch_semi = if osc.sample_pitch_track {
+                note - 60.0
+            } else {
+                osc.semitones + pitch_mod
+            };
+            self.warper[o].set_pitch_semitones(pitch_semi);
+            if osc.sample_loop && self.warper[o].is_finished() {
+                if let Some(smp) = samples[o].as_deref() {
+                    let len = smp.len();
+                    if len > 1 {
+                        let s_start = (osc.sample_start + m.get(SAMPLE_START_DEST[o])).clamp(0.0, 0.999);
+                        self.warper[o].seek(f64::from(s_start) * (len - 1) as f64);
+                    }
+                }
+            }
+        }
+        
         let sub_lvl = (c.sub_level + m.get(ModDest::SubLevel)).clamp(0.0, 1.0);
         self.sub_gain = sub_lvl * sub_lvl;
         let sub_note = (pitch + c.sub_octave).clamp(-48.0, 160.0);
@@ -1334,22 +1334,16 @@ impl Voice {
         for o in 0..3 {
             let osc = &c.osc[o];
             let active = self.gain[o] != 0.0 || self.gain_step[o] != 0.0;
-            if osc.sampler_mode && active {
-                if let Some(smp) = samples[o].as_deref() {
-                    let written = self.warper[o].process_block(
-                        &smp.left,
-                        &smp.right,
-                        &mut self.smp_buf_l[o][..n],
-                        &mut self.smp_buf_r[o][..n],
-                    );
-                    if written < n {
-                        self.smp_buf_l[o][written..n].fill(0.0);
-                        self.smp_buf_r[o][written..n].fill(0.0);
-                    }
-                } else {
-                    self.smp_buf_l[o][..n].fill(0.0);
-                    self.smp_buf_r[o][..n].fill(0.0);
-                }
+                    if osc.sampler_mode && active {
+            let sr = (c.max_cutoff / 0.45).max(8_000.0);
+            let written = self.warper[o].process_block(
+                &mut self.smp_buf_l[o][..n],
+                &mut self.smp_buf_r[o][..n],
+                sr,
+            );
+            if written < n {
+                self.smp_buf_l[o][written..n].fill(0.0);
+                self.smp_buf_r[o][written..n].fill(0.0);
             }
         }
 
@@ -1553,9 +1547,18 @@ impl DewSerum {
         self.custom_tables[idx] = table;
     }
 
-    pub fn set_custom_sample(&mut self, osc: usize, sample: Option<Arc<SamplerData>>) {
+        pub fn set_custom_sample(&mut self, osc: usize, sample: Option<Arc<SamplerData>>) {
         let idx = osc.min(2);
         set_preview_sample(idx, sample.clone());
+        for voice in &mut self.voices {
+            if let Some(smp) = sample.as_deref() {
+                let left: Arc<[f32]> = Arc::from(smp.left.as_slice());
+                let right: Arc<[f32]> = Arc::from(smp.right.as_slice());
+                voice.warper[idx].load(left, right, smp.sample_rate);
+            } else {
+                voice.warper[idx].load(Arc::from([]), Arc::from([]), self.sample_rate);
+            }
+        }
         self.custom_samples[idx] = sample;
     }
 
