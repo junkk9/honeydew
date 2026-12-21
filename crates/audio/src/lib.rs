@@ -13,6 +13,7 @@ pub mod dewformant;
 pub mod dewgrain;
 pub mod dewott;
 pub mod dewsperser;
+pub mod dewwarp;
 pub mod dewserum;
 pub mod drums;
 pub mod dw_sampler;
