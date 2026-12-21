@@ -253,12 +253,12 @@ impl FilterFxState {
         let dr = if drv > 1.001 { (r * drv).tanh() } else { r };
 
         let (wl, wr) = match kind {
-            FilterKind::Lp12 => {
+            FilterKind::Lp12 | FilterKind::MgLow12 => {
                 self.f1[0usize].set_filter_response(Response::LowPass, cutoff, q, sr);
                 self.f1[1usize].set_filter_response(Response::LowPass, cutoff, q, sr);
                 (self.f1[0usize].process(dl), self.f1[1usize].process(dr))
             }
-            FilterKind::Lp24 => {
+            FilterKind::Lp24 | FilterKind::Lp36 | FilterKind::MgLow24 | FilterKind::AcidLp | FilterKind::LpNotch | FilterKind::LpPeak | FilterKind::LpHp | FilterKind::CombLp => {
                 for ch in 0..2 {
                     self.f1[ch].set_filter_response(Response::LowPass, cutoff, q24, sr);
                     self.f2[ch].set_filter_response(Response::LowPass, cutoff, q24, sr);
@@ -273,7 +273,7 @@ impl FilterFxState {
                 self.f1[1usize].set_filter_response(Response::HighPass, cutoff, q, sr);
                 (self.f1[0usize].process(dl), self.f1[1usize].process(dr))
             }
-            FilterKind::Hp24 => {
+            FilterKind::Hp24 | FilterKind::Hp36 | FilterKind::HpNotch | FilterKind::HpPeak => {
                 for ch in 0..2 {
                     self.f1[ch].set_filter_response(Response::HighPass, cutoff, q24, sr);
                     self.f2[ch].set_filter_response(Response::HighPass, cutoff, q24, sr);
@@ -283,23 +283,17 @@ impl FilterFxState {
                     self.f2[1usize].process(self.f1[1usize].process(dr)),
                 )
             }
-            FilterKind::Bp12 | FilterKind::Bp24 | FilterKind::Formant => {
+            FilterKind::Bp12 | FilterKind::Bp24 | FilterKind::Formant | FilterKind::Formant2 | FilterKind::Formant3 | FilterKind::BpNotch | FilterKind::BpPeak | FilterKind::Peak12 | FilterKind::Peak24 => {
                 self.f1[0usize].set_filter_response(Response::BandPass, cutoff, q, sr);
                 self.f1[1usize].set_filter_response(Response::BandPass, cutoff, q, sr);
                 (self.f1[0usize].process(dl), self.f1[1usize].process(dr))
             }
-            FilterKind::Notch | FilterKind::Allpass | FilterKind::Phaser => {
-                let bw = (1.2 - 0.9 * r_clamped).max(0.15);
-                self.f1[0usize].set_parametric_response(Response::Peak, cutoff, bw, -36.0, sr);
-                self.f1[1usize].set_parametric_response(Response::Peak, cutoff, bw, -36.0, sr);
-                (self.f1[0usize].process(dl), self.f1[1usize].process(dr))
-            }
-            FilterKind::Comb => {
+            FilterKind::Comb | FilterKind::CombMinus | FilterKind::FlangerPlus => {
                 let len = self.comb[0usize].len();
                 let d = (sr / cutoff).clamp(2.0, (len - 2) as f32);
                 let di = d as usize;
                 let frac = d - di as f32;
-                let fb = 0.25 + 0.70 * r_clamped;
+                let fb = (0.25 + 0.70 * r_clamped) * if matches!(kind, FilterKind::CombMinus) { -1.0 } else { 1.0 };
                 let i0 = (self.comb_pos + len - di) % len;
                 let i1 = (i0 + len - 1) % len;
                 let out_l = (dl + (self.comb[0usize][i0] * (1.0 - frac) + self.comb[0usize][i1] * frac) * fb).tanh();
@@ -308,6 +302,12 @@ impl FilterFxState {
                 self.comb[1usize][self.comb_pos] = out_r;
                 self.comb_pos = (self.comb_pos + 1) % len;
                 (out_l, out_r)
+            }
+            _ => {
+                let bw = (1.2 - 0.9 * r_clamped).max(0.15);
+                self.f1[0usize].set_parametric_response(Response::Peak, cutoff, bw, -36.0, sr);
+                self.f1[1usize].set_parametric_response(Response::Peak, cutoff, bw, -36.0, sr);
+                (self.f1[0usize].process(dl), self.f1[1usize].process(dr))
             }
         };
 
