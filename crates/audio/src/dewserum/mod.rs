@@ -910,8 +910,8 @@ struct Voice {
     env_mod: [Envelope; 3],
     lfo: [Lfo; LFO_COUNT],
     lfo_smooth: [f32; LFO_COUNT],
-    f1: SerumFilter,
-    f2: SerumFilter,
+    f1: Box<SerumFilter>,
+f2: Box<SerumFilter>,
     phase: [[u32; MAX_UNISON]; 3],
     inc: [[u32; MAX_UNISON]; 3],
     phase_mod_offset: [u32; 3],
@@ -921,7 +921,7 @@ struct Voice {
     legacy_fm_amt: [f32; 3],
     osc_pan_l: [f32; 3],
     osc_pan_r: [f32; 3],
-    warper: [DewWarp; 3],
+    warper: Box<[DewWarp; 3]>,
     smp_buf_l: [[f32; TICK]; 3],
     smp_buf_r: [[f32; TICK]; 3],
     sub_phase: u32,
@@ -957,8 +957,8 @@ impl Voice {
             env_mod: [Envelope::default(); 3],
             lfo: [Lfo::default(); LFO_COUNT],
             lfo_smooth: [0.0; LFO_COUNT],
-            f1: SerumFilter::new(sample_rate),
-            f2: SerumFilter::new(sample_rate),
+            f1: Box::new(SerumFilter::new(sample_rate)),
+f2: Box::new(SerumFilter::new(sample_rate)),
             phase: [[0; MAX_UNISON]; 3],
             inc: [[0; MAX_UNISON]; 3],
             phase_mod_offset: [0; 3],
@@ -968,11 +968,11 @@ impl Voice {
             legacy_fm_amt: [0.0; 3],
             osc_pan_l: [1.0; 3],
             osc_pan_r: [1.0; 3],
-            warper: [
-                DewWarp::new(sample_rate),
-                DewWarp::new(sample_rate),
-                DewWarp::new(sample_rate),
-            ],
+            warper: Box::new([
+    DewWarp::new(sample_rate),
+    DewWarp::new(sample_rate),
+    DewWarp::new(sample_rate),
+]),
             smp_buf_l: [[0.0; TICK]; 3],
             smp_buf_r: [[0.0; TICK]; 3],
             sub_phase: 0,
@@ -1468,7 +1468,7 @@ pub struct DewSerum {
     curve_dirty: [bool; LFO_COUNT],
     lfo_settings: [LfoSettings; LFO_COUNT],
     free_phases: [f64; LFO_COUNT],
-    voices: [Voice; MAX_VOICES],
+    voices: Box<[Voice; MAX_VOICES]>,
     last_voice: usize,
     rng: Rng,
     note_count: u64,
@@ -1526,7 +1526,7 @@ impl DewSerum {
             curve_dirty: [false; LFO_COUNT],
             lfo_settings,
             free_phases: [0.0; LFO_COUNT],
-            voices: std::array::from_fn(|_| Voice::new(sample_rate)),
+            voices: Box::new(std::array::from_fn(|_| Voice::new(sample_rate))),
             last_voice: 0,
             rng: Rng(0x9E37_79B9),
             note_count: 0,
@@ -1803,7 +1803,7 @@ impl Instrument for DewSerum {
 
     fn reset(&mut self) {
         let sr = self.sample_rate;
-        self.voices = std::array::from_fn(|_| Voice::new(sr));
+        self.voices = Box::new(std::array::from_fn(|_| Voice::new(sr)));
         self.tick_pos = 0;
         self.master_now = self.control.master;
         self.master_step = 0.0;
