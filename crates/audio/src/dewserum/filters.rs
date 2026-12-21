@@ -615,7 +615,7 @@ struct CombParams {
 }
 
 fn comb_params(kind: FilterKind, r: &Resolved) -> Option<CombParams> {
-    let (raw, damp_hz, fb_scale, sign, flanger) = match kind {
+    let (raw, damp_hz, fb_scale, sign, flanger): (f32, f32, f32, f32, bool) = match kind {
         FilterKind::Comb | FilterKind::CombLp => (r.fs / r.fc, 6_000.0, 0.95, 1.0, false),
         FilterKind::CombMinus => (r.fs / (2.0 * r.fc), 4_000.0, 0.95, -1.0, false),
         FilterKind::FlangerPlus => (r.fs / (2.0 * r.fc), 8_000.0, 0.9, 1.0, true),
