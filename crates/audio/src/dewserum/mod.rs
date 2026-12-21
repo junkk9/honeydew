@@ -1468,7 +1468,7 @@ pub struct DewSerum {
     curve_dirty: [bool; LFO_COUNT],
     lfo_settings: [LfoSettings; LFO_COUNT],
     free_phases: [f64; LFO_COUNT],
-    voices: Box<[Voice; MAX_VOICES]>,
+    voices: Box<[Voice]>,
     last_voice: usize,
     rng: Rng,
     note_count: u64,
@@ -1526,8 +1526,7 @@ impl DewSerum {
             curve_dirty: [false; LFO_COUNT],
             lfo_settings,
             free_phases: [0.0; LFO_COUNT],
-            voices: Box::new(std::array::from_fn(|_| Voice::new(sample_rate))),
-            last_voice: 0,
+            voices: (0..MAX_VOICES).map(|_| Voice::new(sample_rate)).collect(),
             rng: Rng(0x9E37_79B9),
             note_count: 0,
             tempo_bpm: 120.0,
@@ -1803,7 +1802,7 @@ impl Instrument for DewSerum {
 
     fn reset(&mut self) {
         let sr = self.sample_rate;
-        self.voices = Box::new(std::array::from_fn(|_| Voice::new(sr)));
+        self.voices = (0..MAX_VOICES).map(|_| Voice::new(sr)).collect();
         self.tick_pos = 0;
         self.master_now = self.control.master;
         self.master_step = 0.0;
