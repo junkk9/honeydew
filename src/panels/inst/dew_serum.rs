@@ -1,20 +1,24 @@
-//! DewSerum 2 panel (type 53), card 17.5 U: 3 Oscillators (Wavetable / Sampler), Phase/Unison, Dual Filter & 12 FX.
+//! DewSerum 2 panel (type 53), card 19.5 U: 3 OSC (Wavetable / DewWarp Sampler), Dual Warp (FM/PD/RM), 32-type Dual Filters & Cascading Menus.
 
-use std::f32::consts::PI;
+use std::borrow::Cow;
 use std::path::Path;
 
 use eframe::egui::{Align2, Color32, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
+use honeydew_audio::dewserum::filters::{
+    FILTER_CATEGORIES, FILTER_KIND_COUNT, FilterKind, MAX_DB, MIN_DB, curve_frequency,
+    frequency_response,
+};
 use honeydew_audio::dewserum::fx::{
     FX_KIND, FX_MIX, FX_ON, FX_P1, FX_P2, FX_P3, FX_P4, FX_P5, FX_P6, FX_P7, FX_SUB, FxKind,
 };
 use honeydew_audio::dewserum::modulation::{
-    CURVE_PARAMS, CurvePreset, LfoCurve, MAX_POINTS, choice,
+    CURVE_PARAMS, CurvePreset, DEST_COUNT, LfoCurve, MAX_POINTS, ModDest, choice,
 };
 use honeydew_audio::dewserum::wavetable::{
     CUSTOM_MENU_INDEX, TABLE_MENU_COUNT, sample_preview, wave_preview_shaped,
 };
 use honeydew_audio::dewserum::{
-    ANALYSIS_LEN, ENV_COUNT, FilterKind, MACRO_COUNT, WarpMode, param,
+    ANALYSIS_LEN, ENV_COUNT, MACRO_COUNT, WARP_CATEGORIES, WARP_MODE_COUNT, WarpMode, param,
 };
 
 use crate::flm::chunk::{ChunkIter, ChunkWriter, ContentPath};
@@ -22,6 +26,7 @@ use crate::metrics::FontSize;
 use crate::panels::build::*;
 use crate::panels::live_analysis;
 use crate::ui::UiCtx;
+use crate::ui::popup::{self, PopupItem};
 
 pub const TYPE_ID: u16 = 53;
 
@@ -35,8 +40,8 @@ const LFO_TABS_B: &str = "LFO 5 · LFO 6 · LFO 7 · LFO 8";
 const MATRIX_TABS: &str = "Slots 1–4 · Slots 5–8 · Slots 9–12 · Slots 13–16";
 const FX_TABS: &str = "FX 1–2 · FX 3–4 · FX 5–6 · FX 7–8 · FX 9–10 · FX 11–12";
 
-const T_CUTOFF: usize = 128;
-const T_RES: usize = 129;
+const T_F1_CUT: usize = 128;
+const T_F1_RES: usize = 129;
 const T_WT_A: usize = 130;
 const T_WT_B: usize = 131;
 const T_SYNC_A: usize = 134;
@@ -44,7 +49,11 @@ const T_SYNC_B: usize = 135;
 const T_FM: usize = 136;
 const T_WARP_A: usize = 137;
 const T_WARP_B: usize = 138;
+const T_F2_CUT: usize = 139;
+const T_F2_RES: usize = 140;
 const T_ACTIVE: usize = 141;
+const T_WT_C: usize = 142;
+const T_WARP_C: usize = 143;
 
 const OSC_TABLE_P: [usize; 3] = [param::OSC_A_TABLE, param::OSC_B_TABLE, param::OSC_C_TABLE];
 const OSC_SYNC_P: [usize; 3] = [param::OSC_A_SYNC, param::OSC_B_SYNC, param::OSC_C_SYNC];
@@ -54,7 +63,13 @@ const OSC_WARP_MODE_P: [usize; 3] = [
     param::OSC_C_WARP_MODE,
 ];
 const OSC_WARP_P: [usize; 3] = [param::OSC_A_WARP, param::OSC_B_WARP, param::OSC_C_WARP];
-const OSC_FM_P: [Option<usize>; 3] = [Some(param::OSC_A_FM), None, Some(param::OSC_C_FM)];
+const OSC_WARP2_MODE_P: [usize; 3] = [
+    param::OSC_A_WARP2_MODE,
+    param::OSC_B_WARP2_MODE,
+    param::OSC_C_WARP2_MODE,
+];
+const OSC_WARP2_P: [usize; 3] = [param::OSC_A_WARP2, param::OSC_B_WARP2, param::OSC_C_WARP2];
+const OSC_PAN_P: [usize; 3] = [param::OSC_A_PAN, param::OSC_B_PAN, param::OSC_C_PAN];
 const OSC_PHASE_P: [usize; 3] = [param::OSC_A_PHASE, param::OSC_B_PHASE, param::OSC_C_PHASE];
 const OSC_PHASE_RAND_P: [usize; 3] = [
     param::OSC_A_PHASE_RAND,
@@ -87,6 +102,22 @@ const OSC_SMP_TRACK_P: [usize; 3] = [
     param::OSC_B_PITCH_TRACK,
     param::OSC_C_PITCH_TRACK,
 ];
+const OSC_TIME_WARP_P: [usize; 3] = [
+    param::OSC_A_TIME_WARP,
+    param::OSC_B_TIME_WARP,
+    param::OSC_C_TIME_WARP,
+];
+const OSC_STRETCH_P: [usize; 3] = [
+    param::OSC_A_STRETCH,
+    param::OSC_B_STRETCH,
+    param::OSC_C_STRETCH,
+];
+const OSC_XFADE_P: [usize; 3] = [
+    param::OSC_A_XFADE,
+    param::OSC_B_XFADE,
+    param::OSC_C_XFADE,
+];
+
 pub fn wire(module: &mut ModuleInstance, state: &mut PanelState) {
     for osc in 0..3 {
         let base_id = 10000 + (osc as u32) * 10000;
@@ -122,7 +153,7 @@ pub fn wire(module: &mut ModuleInstance, state: &mut PanelState) {
         if current_tag.as_ref() != Some(&wanted) {
             let kept: Vec<_> = ChunkIter::new(previous, "CSTM")
                 .map_while(Result::ok)
-                .filter(|c| c.id != *b"WTOS" && c.payload.len() % 4 == 0)
+                .filter(|c| c.id != *b"WTOS")
                 .collect();
             let mut writer = ChunkWriter::default();
             let _ = writer.chunk(*b"WTOS", |w| w.raw(&wanted));
@@ -149,6 +180,7 @@ pub fn custom_picked(module: &ModuleInstance, changed: &[i32]) -> bool {
     }
     false
 }
+
 pub fn sample_picked(ui: &Ui, module: &ModuleInstance) -> bool {
     module.type_id == TYPE_ID
         && ui.data_mut(|d| d.remove_temp::<bool>(Id::new(("ds_smp_clicked", module.instance_id))))
@@ -160,7 +192,7 @@ pub fn panel() -> Option<Panel> {
         vstack([
             tabs(100, TABS).h(Size::U(1.3)),
             vstack([
-                list(1005, OSC_SUB_TABS, Bar::Bottom).h(Size::U(1.2)),
+                list(1005, OSC_SUB_TABS, Bar::Bottom).h(Size::U(1.15)),
                 osc_page(0, 10000, draw_wave_a).show(Show::Setting(1005, 0)),
                 osc_page(1, 20000, draw_wave_b).show(Show::Setting(1005, 1)),
                 osc_page(2, 30000, draw_wave_c).show(Show::Setting(1005, 2)),
@@ -174,7 +206,7 @@ pub fn panel() -> Option<Panel> {
             fx_page().show(Show::Tab(6)),
             master_page().show(Show::Tab(7)),
         ])
-        .h(Size::U(18.2)),
+        .h(Size::U(17.5)),
     ))
 }
 
@@ -201,8 +233,9 @@ fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
             .ink(Ink::Channel)
             .show(Show::Item(mode_p, 1)),
     ])
-    .h(Size::U(1.5));
+    .h(Size::U(1.4));
 
+    // WAVETABLE MODE
     let wt_mid = hstack([
         display(id_base + 100)
             .margins(0.15, 0.15, 0.15, 0.15)
@@ -211,9 +244,51 @@ fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
         knob(id_base + 200, "WT Pos").p(base + param::WT_POS),
         knob(id_base + 300, "Level").p(base + param::LEVEL),
     ])
-    .h(Size::U(4.6))
+    .h(Size::U(4.3))
     .show(Show::Item(mode_p, 0));
 
+    let wt_row1 = hstack([
+        knob(id_base + 400, "Pitch").p(base + param::PITCH),
+        knob(id_base + 500, "Fine").p(base + param::FINE),
+        spinner(id_base + 600, "Unison").p(base + param::UNISON),
+        knob(id_base + 610, "Phase").p(OSC_PHASE_P[osc]),
+        knob(id_base + 620, "Ph Rand").p(OSC_PHASE_RAND_P[osc]),
+        knob(id_base + 630, "Uni Ph").p(OSC_UNI_PHASE_P[osc]),
+    ])
+    .h(Size::U(4.2))
+    .show(Show::Item(mode_p, 0));
+
+    let warp1_draw: Draw = match osc {
+        0 => draw_warp1_a,
+        1 => draw_warp1_b,
+        _ => draw_warp1_c,
+    };
+    let warp2_draw: Draw = match osc {
+        0 => draw_warp2_a,
+        1 => draw_warp2_b,
+        _ => draw_warp2_c,
+    };
+
+    let wt_row2 = hstack([
+        knob(id_base + 650, "Sync").p(OSC_SYNC_P[osc]),
+        vstack([
+            display(id_base + 660).h(Size::U(1.25)).draw(warp1_draw),
+            knob(id_base + 670, "Warp 1").p(OSC_WARP_P[osc]),
+        ])
+        .w(Size::U(2.6)),
+        vstack([
+            display(id_base + 665).h(Size::U(1.25)).draw(warp2_draw),
+            knob(id_base + 675, "Warp 2").p(OSC_WARP2_P[osc]),
+        ])
+        .w(Size::U(2.6)),
+        v_slider(id_base + 700, "Detune").p(base + param::DETUNE),
+        v_slider(id_base + 800, "Blend").p(base + param::BLEND),
+        v_slider(id_base + 900, "Width").p(base + param::WIDTH),
+    ])
+    .h(Size::U(4.7))
+    .show(Show::Item(mode_p, 0));
+
+    // SAMPLER + DEWWARP MODE (no unison, no phase, no wt buttons)
     let smp_mid = hstack([
         display(id_base + 101)
             .margins(0.15, 0.15, 0.15, 0.15)
@@ -222,48 +297,29 @@ fn osc_page(osc: usize, id_base: u32, draw_fn: Draw) -> Part {
         knob(id_base + 201, "Start").p(OSC_SMP_START_P[osc]),
         knob(id_base + 301, "Level").p(base + param::LEVEL),
     ])
-    .h(Size::U(4.6))
+    .h(Size::U(4.5))
     .show(Show::Item(mode_p, 1));
 
-    let row_pitch_phase = hstack([
-        knob(id_base + 400, "Pitch").p(base + param::PITCH),
-        knob(id_base + 500, "Fine").p(base + param::FINE),
-        spinner(id_base + 600, "Unison").p(base + param::UNISON),
-        knob(id_base + 610, "Phase").p(OSC_PHASE_P[osc]),
-        knob(id_base + 620, "Ph Rand").p(OSC_PHASE_RAND_P[osc]),
-        knob(id_base + 630, "Uni Ph").p(OSC_UNI_PHASE_P[osc]),
+    let smp_row1 = hstack([
+        knob(id_base + 401, "Pitch").p(base + param::PITCH),
+        knob(id_base + 501, "Fine").p(base + param::FINE),
+        knob(id_base + 551, "Pan").p(OSC_PAN_P[osc]),
+        spinner(id_base + 681, "Warp Mode").p(OSC_TIME_WARP_P[osc]),
+        knob(id_base + 682, "Stretch").p(OSC_STRETCH_P[osc]),
+        knob(id_base + 683, "X-Fade").p(OSC_XFADE_P[osc]),
     ])
-    .h(Size::U(4.4));
+    .h(Size::U(4.5))
+    .show(Show::Item(mode_p, 1));
 
-    let mut wt_row_items = vec![
-        knob(id_base + 650, "Sync").p(OSC_SYNC_P[osc]),
-        spinner(id_base + 660, "Warp Mode")
-            .p(OSC_WARP_MODE_P[osc])
-            .items_per_column(6),
-        knob(id_base + 670, "Warp").p(OSC_WARP_P[osc]),
-    ];
-    if let Some(fm) = OSC_FM_P[osc] {
-        wt_row_items.push(knob(id_base + 680, "FM <- B").p(fm));
-    }
-    wt_row_items.push(v_slider(id_base + 700, "Detune").p(base + param::DETUNE));
-    wt_row_items.push(v_slider(id_base + 800, "Blend").p(base + param::BLEND));
-    wt_row_items.push(v_slider(id_base + 900, "Width").p(base + param::WIDTH));
-    let wt_row = hstack(wt_row_items)
-        .h(Size::U(4.8))
-        .show(Show::Item(mode_p, 0));
-
-    let smp_row = hstack([
+    let smp_row2 = hstack([
         toggle(id_base + 690, "Loop").p(OSC_SMP_LOOP_P[osc]),
         toggle(id_base + 691, "Reverse").p(OSC_SMP_REV_P[osc]),
         toggle(id_base + 692, "Pitch Track").p(OSC_SMP_TRACK_P[osc]),
-        v_slider(id_base + 701, "Detune").p(base + param::DETUNE),
-        v_slider(id_base + 801, "Blend").p(base + param::BLEND),
-        v_slider(id_base + 901, "Width").p(base + param::WIDTH),
     ])
-    .h(Size::U(4.8))
+    .h(Size::U(2.6))
     .show(Show::Item(mode_p, 1));
 
-    vstack([top_bar, wt_mid, smp_mid, row_pitch_phase, wt_row, smp_row])
+    vstack([top_bar, wt_mid, wt_row1, wt_row2, smp_mid, smp_row1, smp_row2])
 }
 
 fn sub_noise_page() -> Part {
@@ -273,56 +329,58 @@ fn sub_noise_page() -> Part {
             spinner(25200, "Sub Oct").p(param::SUB_OCTAVE),
             toggle(25300, "Direct Out").p(param::SUB_DIRECT),
             knob(25400, "Sub Level").p(param::SUB_LEVEL),
-        ]),
+        ])
+        .h(Size::U(5.0)),
         hstack([
             spinner(26100, "Noise Type").p(param::NOISE_KIND),
             knob(26200, "Color").p(param::NOISE_COLOR),
             knob(26300, "Noise Level").p(param::NOISE_LEVEL),
-        ]),
+        ])
+        .h(Size::U(5.0)),
     ])
 }
 
 fn filter_page() -> Part {
     let f1 = vstack([
         hstack([
-            spinner(30100, "Filter 1 Type")
-                .p(param::FILTER_TYPE)
-                .items_per_column(6),
+            display(30100).w(Size::U(4.6)).draw(draw_filter1_selector),
             spacer(30105),
         ])
         .h(Size::U(1.4)),
         display(30200)
             .margins(0.15, 0.15, 0.15, 0.15)
-            .h(Size::U(4.1))
+            .h(Size::U(6.2))
             .draw(draw_filter1_curve),
         hstack([
             knob(30300, "Cutoff").p(param::CUTOFF),
             knob(30400, "Resonance").p(param::RESONANCE),
             knob(30500, "Drive").p(param::FILTER_DRIVE),
             knob(30600, "Key Track").p(param::KEY_TRACK),
-        ]),
+            knob(30700, "Fc2 / Vowel").p(param::FILTER1_MORPH),
+        ])
+        .h(Size::U(4.8)),
     ])
     .show(Show::Setting(30050, 0));
 
     let f2 = vstack([
         hstack([
-            toggle(31050, "Filter 2 On").p(param::FILTER2_ENABLE).w(Size::U(2.6)),
-            spinner(31100, "Filter 2 Type")
-                .p(param::FILTER2_TYPE)
-                .items_per_column(6),
+            toggle(31050, "Enable").p(param::FILTER2_ENABLE).w(Size::U(2.6)),
+            display(31100).w(Size::U(4.6)).draw(draw_filter2_selector),
             spacer(31105),
         ])
         .h(Size::U(1.4)),
         display(31200)
             .margins(0.15, 0.15, 0.15, 0.15)
-            .h(Size::U(4.1))
+            .h(Size::U(6.2))
             .draw(draw_filter2_curve),
         hstack([
             knob(31300, "Cutoff").p(param::FILTER2_CUTOFF),
             knob(31400, "Resonance").p(param::FILTER2_RESONANCE),
             knob(31500, "Drive").p(param::FILTER2_DRIVE),
             knob(31600, "Key Track").p(param::FILTER2_KEY_TRACK),
-        ]),
+            knob(31700, "Fc2 / Vowel").p(param::FILTER2_MORPH),
+        ])
+        .h(Size::U(4.8)),
     ])
     .show(Show::Setting(30050, 1));
 
@@ -333,7 +391,7 @@ fn filter_page() -> Part {
                 .p(param::FILTER_ROUTING)
                 .w(Size::Flex(1.0)),
         ])
-        .h(Size::U(1.1)),
+        .h(Size::U(1.15)),
         f1,
         f2,
     ])
@@ -347,7 +405,7 @@ fn env_page() -> Part {
             vstack([
                 display(b + 50)
                     .margins(0.2, 0.2, 0.2, 0.2)
-                    .h(Size::U(4.5))
+                    .h(Size::U(6.2))
                     .draw(match e {
                         0 => draw_env_0,
                         1 => draw_env_1,
@@ -359,7 +417,8 @@ fn env_page() -> Part {
                     knob(b + 2, "Decay").p(at + 1),
                     knob(b + 3, "Sustain").p(at + 2),
                     knob(b + 4, "Release").p(at + 3),
-                ]),
+                ])
+                .h(Size::U(4.8)),
             ])
             .show(Show::Setting(40100, e))
         })
@@ -390,14 +449,15 @@ fn lfo_page() -> Part {
                 vstack([
                     display(b + 50)
                         .margins(0.2, 0.2, 0.2, 0.2)
-                        .h(Size::U(4.1))
+                        .h(Size::U(5.6))
                         .draw(draw_fn),
                     hstack([
                         knob(b + 1, "Rate").p(at + param::LFO_RATE),
                         spinner(b + 2, "Mode").p(at + param::LFO_MODE),
                         spinner(b + 3, "Beat").p(at + param::LFO_BEAT),
                         spinner(b + 4, "Trig").p(at + param::LFO_TRIG),
-                    ]),
+                    ])
+                    .h(Size::U(4.6)),
                 ])
                 .show(Show::Setting(list_id, offset))
             })
@@ -415,15 +475,23 @@ fn lfo_page() -> Part {
     ])
 }
 
+const MATRIX_DEST_DRAW: [Draw; 16] = [
+    draw_dest_0, draw_dest_1, draw_dest_2, draw_dest_3,
+    draw_dest_4, draw_dest_5, draw_dest_6, draw_dest_7,
+    draw_dest_8, draw_dest_9, draw_dest_10, draw_dest_11,
+    draw_dest_12, draw_dest_13, draw_dest_14, draw_dest_15,
+];
+
 fn matrix_page() -> Part {
     let slot_row = |slot: usize| {
         let at = param::slot_at(slot);
         let b = 61000 + (slot as u32) * 10;
         hstack([
             spinner(b + 1, "Source").p(at),
-            spinner(b + 2, "Dest").p(at + 1).items_per_column(7),
+            display(b + 2).w(Size::Flex(1.3)).draw(MATRIX_DEST_DRAW[slot]),
             h_slider(b + 3, "Depth").p(at + 2),
         ])
+        .h(Size::U(2.8))
     };
 
     vstack([
@@ -438,6 +506,7 @@ fn matrix_page() -> Part {
             .show(Show::Setting(60100, 3)),
     ])
 }
+
 fn fx_knob_label(params: &[f32], slot: usize, knob: usize) -> String {
     let at = param::fx_at(slot);
     let kind = FxKind::from_param(params.get(at + FX_KIND).copied().unwrap_or(0.0));
@@ -524,6 +593,7 @@ const FX_LABEL_FNS: [[fn(&[f32]) -> String; 8]; 12] = [
     [fx10_l0, fx10_l1, fx10_l2, fx10_l3, fx10_l4, fx10_l5, fx10_l6, fx10_l7],
     [fx11_l0, fx11_l1, fx11_l2, fx11_l3, fx11_l4, fx11_l5, fx11_l6, fx11_l7],
 ];
+
 fn fx_mode_text(params: &[f32], slot: usize) -> String {
     let at = param::fx_at(slot);
     let kind = FxKind::from_param(params.get(at + FX_KIND).copied().unwrap_or(0.0));
@@ -635,6 +705,7 @@ fn fx_page() -> Part {
         vstack([slot_box(10), slot_box(11)]).show(Show::Setting(64100, 5)),
     ])
 }
+
 fn master_page() -> Part {
     let macro_knobs: Vec<Part> = (0..MACRO_COUNT)
         .map(|m| {
@@ -654,10 +725,235 @@ fn master_page() -> Part {
             knob(70150, "Glide").p(param::GLIDE_TIME),
             spinner(70200, "Voices").p(param::VOICES),
             knob(70300, "Master").p(param::MASTER),
-        ]),
-        hstack(macro_knobs),
+        ])
+        .h(Size::U(5.0)),
+        hstack(macro_knobs).h(Size::U(5.0)),
     ])
 }
+
+fn norm_for_index(idx: usize, count: usize) -> f32 {
+    if count <= 1 {
+        0.0
+    } else {
+        (idx as f32 + 0.5) / count as f32
+    }
+}
+
+fn cascading_selector(
+    ui: &mut Ui,
+    cx: &UiCtx,
+    id: Id,
+    r: Rect,
+    current_label: &str,
+    categories: &[(&'static str, Vec<(&'static str, usize)>)],
+    current_idx: usize,
+    total_count: usize,
+    ink: Color32,
+) -> Option<(usize, f32)> {
+    let colors = &cx.theme.colors;
+    let px = 1.0 / cx.m.ppp();
+    let inner = r.shrink(2.0 * px);
+    let painter = ui.painter();
+    painter.rect_filled(inner, 3.0 * px, colors.control_fill.to_color32());
+    let font = cx.m.font_id(FontSize::Pt9);
+    painter.text(
+        inner.center(),
+        Align2::CENTER_CENTER,
+        format!("{current_label} ▾"),
+        font,
+        ink,
+    );
+
+    let open_key = id.with("casc_open");
+    let cat_key = id.with("casc_cat");
+    let mut is_open: bool = ui.data(|d| d.get_temp(open_key)).unwrap_or(false);
+    let resp = ui.interact(inner, id, Sense::click());
+    if resp.clicked() {
+        is_open = !is_open;
+        ui.data_mut(|d| {
+            d.insert_temp(open_key, is_open);
+            d.remove::<usize>(cat_key);
+        });
+    }
+
+    if !is_open {
+        return None;
+    }
+
+    let bounds = ui.ctx().content_rect();
+    let active_cat: Option<usize> = ui.data(|d| d.get_temp(cat_key));
+    let mut picked: Option<(usize, f32)> = None;
+
+    if let Some(cat_idx) = active_cat
+        && let Some((cat_name, items_list)) = categories.get(cat_idx)
+    {
+        let mut sub_items = Vec::with_capacity(items_list.len() + 1);
+        sub_items.push(PopupItem::header(0, 0, *cat_name));
+        for (row, &(lbl, val_idx)) in items_list.iter().enumerate() {
+            sub_items.push(PopupItem {
+                current: val_idx == current_idx,
+                ..PopupItem::new(val_idx, 0, row + 1, lbl)
+            });
+        }
+        let sub_res = popup::show(
+            ui.ctx(),
+            id.with(("sub", cat_idx)),
+            pos2(inner.center().x + cx.m.u(3.2), inner.center().y),
+            bounds,
+            &sub_items,
+            cx,
+        );
+        if let Some(chosen_idx) = sub_res.selected {
+            picked = Some((chosen_idx, norm_for_index(chosen_idx, total_count)));
+            ui.data_mut(|d| {
+                d.insert_temp(open_key, false);
+                d.remove::<usize>(cat_key);
+            });
+            return picked;
+        }
+        if sub_res.close {
+            ui.data_mut(|d| d.remove::<usize>(cat_key));
+        }
+    }
+
+    let mut root_items = Vec::with_capacity(categories.len());
+    for (row, (cat_name, items_list)) in categories.iter().enumerate() {
+        let has_current = items_list.iter().any(|&(_, idx)| idx == current_idx);
+        let label: Cow<'static, str> = if items_list.len() == 1 {
+            Cow::Borrowed(items_list.first().unwrap().0)
+        } else {
+            Cow::Owned(format!("{cat_name}  ▸"))
+        };
+        root_items.push(PopupItem {
+            current: has_current,
+            keep_open: items_list.len() > 1,
+            ..PopupItem::new(row, 0, row, label)
+        });
+    }
+
+    let root_res = popup::show(
+        ui.ctx(),
+        id.with("root"),
+        inner.center(),
+        bounds,
+        &root_items,
+        cx,
+    );
+    if let Some(sel_cat) = root_res.selected {
+        if categories[sel_cat].1.len() == 1 {
+            let val_idx = categories[sel_cat].1.first().unwrap().1;
+            picked = Some((val_idx, norm_for_index(val_idx, total_count)));
+            ui.data_mut(|d| {
+                d.insert_temp(open_key, false);
+                d.remove::<usize>(cat_key);
+            });
+        } else {
+            ui.data_mut(|d| d.insert_temp(cat_key, sel_cat));
+        }
+    } else if root_res.close {
+        ui.data_mut(|d| {
+            d.insert_temp(open_key, false);
+            d.remove::<usize>(cat_key);
+        });
+    }
+
+    picked
+}
+
+fn draw_warp_sel(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, p_idx: usize, ink: Color32) -> Vec<usize> {
+    let cur = WarpMode::from_param(m.params.get(p_idx).copied().unwrap_or(0.0));
+    let cats: Vec<(&'static str, Vec<(&'static str, usize)>)> = WARP_CATEGORIES
+        .iter()
+        .map(|&(cat, modes)| {
+            let list = modes.iter().map(|&wm| (WarpMode::NAMES[wm as usize], wm as usize)).collect();
+            (cat, list)
+        })
+        .collect();
+    if let Some((_, norm)) = cascading_selector(ui, cx, id, r, WarpMode::NAMES[cur as usize], &cats, cur as usize, WARP_MODE_COUNT, ink) {
+        if p_idx < m.params.len() {
+            m.params[p_idx] = norm;
+            return vec![p_idx];
+        }
+    }
+    Vec::new()
+}
+
+fn draw_warp1_a(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_warp_sel(ui, cx, id, r, m, param::OSC_A_WARP_MODE, ink) }
+fn draw_warp2_a(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_warp_sel(ui, cx, id, r, m, param::OSC_A_WARP2_MODE, ink) }
+fn draw_warp1_b(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_warp_sel(ui, cx, id, r, m, param::OSC_B_WARP_MODE, ink) }
+fn draw_warp2_b(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_warp_sel(ui, cx, id, r, m, param::OSC_B_WARP2_MODE, ink) }
+fn draw_warp1_c(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_warp_sel(ui, cx, id, r, m, param::OSC_C_WARP_MODE, ink) }
+fn draw_warp2_c(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_warp_sel(ui, cx, id, r, m, param::OSC_C_WARP2_MODE, ink) }
+
+fn draw_filter_sel(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, p_idx: usize, ink: Color32) -> Vec<usize> {
+    let idx = choice(m.params.get(p_idx).copied().unwrap_or(0.0), FILTER_KIND_COUNT);
+    let cur = FilterKind::from_index(idx as u8).unwrap_or(FilterKind::Lp12);
+    let cats: Vec<(&'static str, Vec<(&'static str, usize)>)> = FILTER_CATEGORIES
+        .iter()
+        .map(|&(cat, kinds)| {
+            let list = kinds.iter().map(|&fk| (fk.name(), fk.index() as usize)).collect();
+            (cat, list)
+        })
+        .collect();
+    if let Some((_, norm)) = cascading_selector(ui, cx, id, r, cur.name(), &cats, idx, FILTER_KIND_COUNT, ink) {
+        if p_idx < m.params.len() {
+            m.params[p_idx] = norm;
+            return vec![p_idx];
+        }
+    }
+    Vec::new()
+}
+
+fn draw_filter1_selector(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_filter_sel(ui, cx, id, r, m, param::FILTER_TYPE, ink) }
+fn draw_filter2_selector(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_filter_sel(ui, cx, id, r, m, param::FILTER2_TYPE, ink) }
+
+fn dest_categories() -> Vec<(&'static str, Vec<(&'static str, usize)>)> {
+    use ModDest::*;
+    let map_list = |arr: &[ModDest]| -> Vec<(&'static str, usize)> {
+        arr.iter().map(|&d| (ModDest::NAMES[d as usize], d as usize)).collect()
+    };
+    vec![
+        ("None", map_list(&[None])),
+        ("OSC A", map_list(&[OscALevel, OscAWtPos, OscAPitch, OscADetune, OscASync, OscAWarp, OscAWarp2, OscAFm, OscAPhase, OscAPan, OscASampleStart, OscAStretch])),
+        ("OSC B", map_list(&[OscBLevel, OscBWtPos, OscBPitch, OscBDetune, OscBSync, OscBWarp, OscBWarp2, OscBPhase, OscBPan, OscBSampleStart, OscBStretch])),
+        ("OSC C", map_list(&[OscCLevel, OscCWtPos, OscCPitch, OscCDetune, OscCSync, OscCWarp, OscCWarp2, OscCFm, OscCPhase, OscCPan, OscCSampleStart, OscCStretch])),
+        ("Sub / Noise", map_list(&[SubLevel, NoiseColor, NoiseLevel])),
+        ("Filters", map_list(&[Cutoff, Resonance, Filter1Drive, Filter1Fc2, Filter2Cutoff, Filter2Resonance, Filter2Drive, Filter2Fc2])),
+        ("LFO Rates", map_list(&[Lfo1Rate, Lfo2Rate, Lfo3Rate, Lfo4Rate, Lfo5Rate, Lfo6Rate, Lfo7Rate, Lfo8Rate])),
+        ("FX 1–4", (0..4).flat_map(|s| (0..8).map(move |k| { let d = ModDest::fx_param(s, k); (ModDest::NAMES[d as usize], d as usize) })).collect()),
+        ("FX 5–8", (4..8).flat_map(|s| (0..8).map(move |k| { let d = ModDest::fx_param(s, k); (ModDest::NAMES[d as usize], d as usize) })).collect()),
+        ("FX 9–12", (8..12).flat_map(|s| (0..8).map(move |k| { let d = ModDest::fx_param(s, k); (ModDest::NAMES[d as usize], d as usize) })).collect()),
+        ("Global", map_list(&[GlideTime])),
+    ]
+}
+
+fn draw_dest_slot(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, slot: usize, ink: Color32) -> Vec<usize> {
+    let p_idx = param::slot_at(slot) + 1;
+    let cur_idx = choice(m.params.get(p_idx).copied().unwrap_or(0.0), DEST_COUNT);
+    let cats = dest_categories();
+    if let Some((_, norm)) = cascading_selector(ui, cx, id, r, ModDest::NAMES[cur_idx], &cats, cur_idx, DEST_COUNT, ink) {
+        if p_idx < m.params.len() {
+            m.params[p_idx] = norm;
+            return vec![p_idx];
+        }
+    }
+    Vec::new()
+}
+
+macro_rules! dest_draw_fns {
+    ($($slot:expr => $fn_name:ident),* $(,)?) => {
+        $(fn $fn_name(ui: &mut Ui, cx: &UiCtx, id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
+            draw_dest_slot(ui, cx, id, r, m, $slot, ink)
+        })*
+    };
+}
+
+dest_draw_fns!(
+    0 => draw_dest_0, 1 => draw_dest_1, 2 => draw_dest_2, 3 => draw_dest_3,
+    4 => draw_dest_4, 5 => draw_dest_5, 6 => draw_dest_6, 7 => draw_dest_7,
+    8 => draw_dest_8, 9 => draw_dest_9, 10 => draw_dest_10, 11 => draw_dest_11,
+    12 => draw_dest_12, 13 => draw_dest_13, 14 => draw_dest_14, 15 => draw_dest_15,
+);
 
 fn format_hz(hz: f32) -> String {
     if hz >= 1000.0 {
@@ -667,27 +963,11 @@ fn format_hz(hz: f32) -> String {
     }
 }
 
-fn draw_wave_a(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_wave_for(ui, cx, r, m, 0, ink);
-    Vec::new()
-}
-fn draw_wave_b(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_wave_for(ui, cx, r, m, 1, ink);
-    Vec::new()
-}
-fn draw_wave_c(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_wave_for(ui, cx, r, m, 2, ink);
-    Vec::new()
-}
+fn draw_wave_a(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_wave_for(ui, cx, r, m, 0, ink); Vec::new() }
+fn draw_wave_b(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_wave_for(ui, cx, r, m, 1, ink); Vec::new() }
+fn draw_wave_c(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_wave_for(ui, cx, r, m, 2, ink); Vec::new() }
 
-fn draw_wave_for(
-    ui: &mut Ui,
-    cx: &UiCtx,
-    r: Rect,
-    module: &ModuleInstance,
-    osc: usize,
-    ink: Color32,
-) {
+fn draw_wave_for(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, osc: usize, ink: Color32) {
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
@@ -708,9 +988,7 @@ fn draw_wave_for(
             .enumerate()
             .map(|(i, &s)| {
                 let t = i as f32 / (samples.len() - 1) as f32;
-                let x = inner.left() + t * inner.width();
-                let y = inner.center().y - s.clamp(-1.0, 1.0) * (inner.height() * 0.46);
-                pos2(x, y)
+                pos2(inner.left() + t * inner.width(), inner.center().y - s.clamp(-1.0, 1.0) * (inner.height() * 0.46))
             })
             .collect();
         painter.add(Shape::line(points, Stroke::new(1.8 * px, ink)));
@@ -719,9 +997,9 @@ fn draw_wave_for(
         painter.vline(sx, inner.y_range(), Stroke::new(1.5 * px, Color32::WHITE.gamma_multiply(0.85)));
         let font = cx.m.font_id(FontSize::Pt8);
         let lbl = if has_smp {
-            format!("Sampler · Start {:.0}%", start * 100.0)
+            format!("DewWarp Sampler · Start {:.0}% (tap to change)", start * 100.0)
         } else {
-            "Sampler · Tap Load Sample".to_owned()
+            "DewWarp Sampler · Tap here to Load Sample".to_owned()
         };
         painter.text(
             pos2(inner.left() + 2.0 * px, inner.top()),
@@ -731,37 +1009,30 @@ fn draw_wave_for(
             colors.text.to_color32().gamma_multiply(0.85),
         );
         if ui.interact(r, ui.id().with(("ds_smp_pick", osc)), Sense::click()).clicked() {
-    ui.data_mut(|d| d.insert_temp(Id::new(("ds_smp_clicked", module.instance_id)), true));
+            ui.data_mut(|d| d.insert_temp(Id::new(("ds_smp_clicked", module.instance_id)), true));
         }
         return;
     }
 
     let slab_arc = live_analysis(ui, module.instance_id);
-    let slab = slab_arc.as_deref().unwrap_or(&[]);
+    let slab: &[f32] = slab_arc.as_deref().unwrap_or(&[0.0; 0]);
     let active = slab.len() >= ANALYSIS_LEN && slab[T_ACTIVE] > 0.5;
 
-    let table_idx = choice(
-        module.params.get(OSC_TABLE_P[osc]).copied().unwrap_or(0.0),
-        TABLE_MENU_COUNT,
-    );
+    let table_idx = choice(module.params.get(OSC_TABLE_P[osc]).copied().unwrap_or(0.0), TABLE_MENU_COUNT);
     let base_wt = module.params.get(param::OSC_BASE[osc] + param::WT_POS).copied().unwrap_or(0.0);
-    let wt_pos = if active && osc < 2 {
-        slab[if osc == 0 { T_WT_A } else { T_WT_B }]
+    let wt_pos = if active {
+        match osc { 0 => slab[T_WT_A], 1 => slab[T_WT_B], _ => slab[T_WT_C] }
     } else {
         base_wt
     };
 
     let base_sync = module.params.get(OSC_SYNC_P[osc]).copied().unwrap_or(0.0);
-    let sync_val = if active && osc < 2 {
-        slab[if osc == 0 { T_SYNC_A } else { T_SYNC_B }]
-    } else {
-        base_sync
-    };
+    let sync_val = if active && osc < 2 { slab[if osc == 0 { T_SYNC_A } else { T_SYNC_B }] } else { base_sync };
 
     let warp_mode = WarpMode::from_param(module.params.get(OSC_WARP_MODE_P[osc]).copied().unwrap_or(0.0));
     let base_warp = module.params.get(OSC_WARP_P[osc]).copied().unwrap_or(0.0);
-    let warp_val = if active && osc < 2 {
-        slab[if osc == 0 { T_WARP_A } else { T_WARP_B }]
+    let warp_val = if active {
+        match osc { 0 => slab[T_WARP_A], 1 => slab[T_WARP_B], _ => slab[T_WARP_C] }
     } else {
         base_warp
     };
@@ -780,19 +1051,8 @@ fn draw_wave_for(
 
     let mut samples = [0.0f32; 160];
     wave_preview_shaped(
-        osc,
-        table_idx,
-        wt_pos,
-        sync_val,
-        warp_mode,
-        warp_val,
-        fm_val,
-        mod_table_idx,
-        mod_pos,
-        mod_sync,
-        mod_warp_mode,
-        mod_warp,
-        &mut samples,
+        osc, table_idx, wt_pos, sync_val, warp_mode, warp_val, fm_val,
+        mod_table_idx, mod_pos, mod_sync, mod_warp_mode, mod_warp, &mut samples,
     );
 
     let points: Vec<Pos2> = samples
@@ -800,22 +1060,14 @@ fn draw_wave_for(
         .enumerate()
         .map(|(i, &s)| {
             let t = i as f32 / (samples.len() - 1) as f32;
-            let x = inner.left() + t * inner.width();
-            let y = inner.center().y - s.clamp(-1.0, 1.0) * (inner.height() * 0.46);
-            pos2(x, y)
+            pos2(inner.left() + t * inner.width(), inner.center().y - s.clamp(-1.0, 1.0) * (inner.height() * 0.46))
         })
         .collect();
 
     painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
 
     let ratio = 1.0 + 15.0 * sync_val * sync_val;
-    let mut hud = format!("WT {:.0}%  Sync {:.2}x", wt_pos * 100.0, ratio);
-    if !matches!(warp_mode, WarpMode::Off) || warp_val > 0.01 {
-        hud.push_str(&format!("  Warp {:.0}%", warp_val * 100.0));
-    }
-    if osc == 0 && fm_val > 0.005 {
-        hud.push_str(&format!("  FM {:.0}%", fm_val * 100.0));
-    }
+    let hud = format!("WT {:.0}%  Sync {:.2}x", wt_pos * 100.0, ratio);
     let font = cx.m.font_id(FontSize::Pt8);
     painter.text(
         pos2(inner.left() + 2.0 * px, inner.top()),
@@ -828,23 +1080,11 @@ fn draw_wave_for(
         ui.ctx().request_repaint();
     }
 }
-fn draw_filter1_curve(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_filter_curve_for(ui, cx, r, m, true, ink);
-    Vec::new()
-}
-fn draw_filter2_curve(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_filter_curve_for(ui, cx, r, m, false, ink);
-    Vec::new()
-}
 
-fn draw_filter_curve_for(
-    ui: &mut Ui,
-    cx: &UiCtx,
-    r: Rect,
-    module: &ModuleInstance,
-    is_f1: bool,
-    ink: Color32,
-) {
+fn draw_filter1_curve(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_filter_curve_for(ui, cx, r, m, true, ink); Vec::new() }
+fn draw_filter2_curve(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_filter_curve_for(ui, cx, r, m, false, ink); Vec::new() }
+
+fn draw_filter_curve_for(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, is_f1: bool, ink: Color32) {
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
@@ -856,85 +1096,56 @@ fn draw_filter_curve_for(
     }
 
     let grid = Stroke::new(px, colors.background.to_color32());
-    for g in [0.25, 0.5, 0.75] {
+    for g in [0.25_f32, 0.5, 0.75] {
         painter.hline(inner.x_range(), inner.top() + g * inner.height(), grid);
         painter.vline(inner.left() + g * inner.width(), inner.y_range(), grid);
     }
 
     let slab_arc = live_analysis(ui, module.instance_id);
-    let slab = slab_arc.as_deref().unwrap_or(&[]);
-    let active = is_f1 && slab.len() >= ANALYSIS_LEN && slab[T_ACTIVE] > 0.5;
+    let slab: &[f32] = slab_arc.as_deref().unwrap_or(&[0.0; 0]);
+    let active = slab.len() >= ANALYSIS_LEN && slab[T_ACTIVE] > 0.5;
 
-    let (type_p, cut_p, res_p, drv_p) = if is_f1 {
-        (param::FILTER_TYPE, param::CUTOFF, param::RESONANCE, param::FILTER_DRIVE)
+    let (type_p, cut_p, res_p, drv_p, morph_p, live_c, live_r) = if is_f1 {
+        (param::FILTER_TYPE, param::CUTOFF, param::RESONANCE, param::FILTER_DRIVE, param::FILTER1_MORPH, T_F1_CUT, T_F1_RES)
     } else {
-        (param::FILTER2_TYPE, param::FILTER2_CUTOFF, param::FILTER2_RESONANCE, param::FILTER2_DRIVE)
+        (param::FILTER2_TYPE, param::FILTER2_CUTOFF, param::FILTER2_RESONANCE, param::FILTER2_DRIVE, param::FILTER2_MORPH, T_F2_CUT, T_F2_RES)
     };
 
-    let kind = FilterKind::from_param(module.params.get(type_p).copied().unwrap_or(0.0));
+    let idx = choice(module.params.get(type_p).copied().unwrap_or(0.0), FILTER_KIND_COUNT);
+    let kind = FilterKind::from_index(idx as u8).unwrap_or(FilterKind::Lp12);
     let base_cut = module.params.get(cut_p).copied().unwrap_or(0.85);
     let base_res = module.params.get(res_p).copied().unwrap_or(0.15);
-
-    let cut = if active { slab[T_CUTOFF] } else { base_cut };
-    let res = if active { slab[T_RES] } else { base_res };
+    let cut = if active { slab[live_c] } else { base_cut };
+    let res = if active { slab[live_r] } else { base_res };
     let drive = module.params.get(drv_p).copied().unwrap_or(0.0);
+    let morph = module.params.get(morph_p).copied().unwrap_or(0.5);
 
     let fc = 20.0 * 2.0f32.powf(10.0 * cut);
-    let q = 0.5 * 20.0f32.powf(res);
+    let mut db_buf = [0.0f32; 96];
+    frequency_response(kind, fc, res, drive, morph, 48_000.0, &mut db_buf);
 
-    let steps = 96usize;
-    let mut points = Vec::with_capacity(steps);
-    for i in 0..steps {
-        let t = i as f32 / (steps - 1) as f32;
-        let f = 20.0 * 2.0f32.powf(10.0 * t);
-        let w = (f / fc).max(1e-4);
-        let w2 = w * w;
-        let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
-
-                                        let mag = match kind {
-            FilterKind::Lp12 => 1.0 / denom,
-            FilterKind::Lp24 => (1.0 / denom).powi(2),
-            FilterKind::Hp12 => w2 / denom,
-            FilterKind::Hp24 => (w2 / denom).powi(2),
-            FilterKind::Bp12 => (w / q) / denom,
-            FilterKind::Bp24 => ((w / q) / denom).powi(2),
-            FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
-            FilterKind::Comb => 0.35 + (0.25 + 0.72 * res) * (PI * f / fc).cos().abs(),
-            FilterKind::Formant => {
-                let mut sum = 0.08f32;
-                let fq = 3.0 + 9.0 * res;
-                for (mult, weight) in [(1.0f32, 1.0f32), (2.15, 0.8), (3.4, 0.55)] {
-                    let wf = (f / (fc * mult)).max(1e-4);
-                    let wf2 = wf * wf;
-                    let df = ((1.0 - wf2).powi(2) + (wf / fq).powi(2)).sqrt().max(1e-4);
-                    sum += weight * ((wf / fq) / df);
-                }
-                sum
-            }
-            FilterKind::Allpass => {
-                let phase_shift = (-2.0 * (w / q).atan2(1.0 - w2)) / PI;
-                1.0 + 0.55 * (0.25 + 0.75 * res) * phase_shift
-            }
-            FilterKind::Phaser => {
-                let oct = (f / fc).max(1e-4).log2();
-                let notches = (oct * PI * 1.5).cos().abs();
-                (1.0 - (0.35 + 0.6 * res) * (1.0 - notches)).max(0.08)
-            }
-        };
-
-        let db = (20.0 * mag.max(1e-3).log10() + drive * 6.0).clamp(-36.0, 24.0);
-        let norm_y = ((db + 36.0) / 60.0).clamp(0.0, 1.0);
-        let x = inner.left() + t * inner.width();
-        let y = inner.bottom() - norm_y * inner.height();
-        points.push(pos2(x, y));
-    }
+    let points: Vec<Pos2> = db_buf
+        .iter()
+        .enumerate()
+        .map(|(i, &db)| {
+            let t = i as f32 / (db_buf.len() - 1) as f32;
+            let norm_y = ((db - MIN_DB) / (MAX_DB - MIN_DB)).clamp(0.0, 1.0);
+            pos2(inner.left() + t * inner.width(), inner.bottom() - norm_y * inner.height())
+        })
+        .collect();
 
     painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
     let dot_x = inner.left() + cut.clamp(0.0, 1.0) * inner.width();
     let dot_y = inner.center().y - res * inner.height() * 0.35;
     painter.circle_filled(pos2(dot_x, dot_y), 4.5 * px, ink);
 
-    let label = format!("{}  Res {:.0}%", format_hz(fc), res * 100.0);
+    let label = if kind.has_fc2() {
+        format!("{} · {}  Res {:.0}%  Fc2 {:.0}%", kind.name(), format_hz(fc), res * 100.0, morph * 100.0)
+    } else if kind.has_vowel() {
+        format!("{} · {}  Res {:.0}%  Vowel {:.0}%", kind.name(), format_hz(fc), res * 100.0, morph * 100.0)
+    } else {
+        format!("{} · {}  Res {:.0}%", kind.name(), format_hz(fc), res * 100.0)
+    };
     let font = cx.m.font_id(FontSize::Pt8);
     let (align, text_pos) = if cut > 0.68 {
         (Align2::RIGHT_CENTER, pos2(dot_x - 8.0 * px, dot_y))
@@ -946,7 +1157,6 @@ fn draw_filter_curve_for(
         ui.ctx().request_repaint();
     }
 }
-
 fn draw_env_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
     draw_env_idx(ui, cx, r, m, 0, ink)
 }
@@ -1046,31 +1256,14 @@ fn draw_env_idx(
     }
     changed
 }
-
-fn draw_lfo_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 0, ink)
-}
-fn draw_lfo_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 1, ink)
-}
-fn draw_lfo_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 2, ink)
-}
-fn draw_lfo_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 3, ink)
-}
-fn draw_lfo_4(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 4, ink)
-}
-fn draw_lfo_5(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 5, ink)
-}
-fn draw_lfo_6(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 6, ink)
-}
-fn draw_lfo_7(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> {
-    draw_lfo_idx(ui, cx, r, m, 7, ink)
-}
+fn draw_lfo_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 0, ink) }
+fn draw_lfo_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 1, ink) }
+fn draw_lfo_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 2, ink) }
+fn draw_lfo_3(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 3, ink) }
+fn draw_lfo_4(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 4, ink) }
+fn draw_lfo_5(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 5, ink) }
+fn draw_lfo_6(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 6, ink) }
+fn draw_lfo_7(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_lfo_idx(ui, cx, r, m, 7, ink) }
 
 fn draw_lfo_idx(
     ui: &mut Ui,
@@ -1226,7 +1419,6 @@ fn draw_lfo_idx(
 
     changed
 }
-
 fn draw_fx_frame_0(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 0, ink) }
 fn draw_fx_frame_1(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 1, ink) }
 fn draw_fx_frame_2(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 2, ink) }
@@ -1240,14 +1432,7 @@ fn draw_fx_frame_9(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInst
 fn draw_fx_frame_10(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 10, ink) }
 fn draw_fx_frame_11(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_frame(ui, cx, r, m, 11, ink) }
 
-fn draw_fx_frame(
-    ui: &mut Ui,
-    cx: &UiCtx,
-    r: Rect,
-    module: &ModuleInstance,
-    slot: usize,
-    ink: Color32,
-) -> Vec<usize> {
+fn draw_fx_frame(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, slot: usize, ink: Color32) -> Vec<usize> {
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
@@ -1255,17 +1440,8 @@ fn draw_fx_frame(
     let on = module.params.get(at + FX_ON).copied().unwrap_or(1.0) >= 0.5;
     let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
     let lit = on && !matches!(kind, FxKind::Empty);
-
-    let bg = if lit {
-        colors.control_fill.to_color32()
-    } else {
-        colors.control_fill.to_color32().gamma_multiply(0.55)
-    };
-    let border = if lit {
-        Stroke::new(1.5 * px, ink)
-    } else {
-        Stroke::new(px, colors.text.to_color32().gamma_multiply(0.22))
-    };
+    let bg = if lit { colors.control_fill.to_color32() } else { colors.control_fill.to_color32().gamma_multiply(0.55) };
+    let border = if lit { Stroke::new(1.5 * px, ink) } else { Stroke::new(px, colors.text.to_color32().gamma_multiply(0.22)) };
     painter.rect(r, 5.0 * px, bg, border, eframe::egui::StrokeKind::Inside);
     Vec::new()
 }
@@ -1283,85 +1459,43 @@ fn draw_fx_swap_9(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInsta
 fn draw_fx_swap_10(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 10, ink) }
 fn draw_fx_swap_11(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, m: &mut ModuleInstance, _s: &mut PanelState, ink: Color32) -> Vec<usize> { draw_fx_swap(ui, cx, r, m, 11, ink) }
 
-fn draw_fx_swap(
-    ui: &mut Ui,
-    cx: &UiCtx,
-    r: Rect,
-    module: &mut ModuleInstance,
-    slot: usize,
-    ink: Color32,
-) -> Vec<usize> {
+fn draw_fx_swap(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &mut ModuleInstance, slot: usize, ink: Color32) -> Vec<usize> {
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
     let half_h = r.height() * 0.5;
     let up_r = Rect::from_min_max(r.min, pos2(r.max.x, r.min.y + half_h)).shrink(1.5 * px);
     let dn_r = Rect::from_min_max(pos2(r.min.x, r.min.y + half_h), r.max).shrink(1.5 * px);
-
     let fill = colors.background.to_color32().gamma_multiply(0.65);
     let tri = 4.0 * px;
     let mut changed = Vec::new();
-
     if slot > 0 {
         painter.rect_filled(up_r, 3.0 * px, fill);
         let c = up_r.center();
-        painter.add(Shape::convex_polygon(
-            vec![pos2(c.x, c.y - tri), pos2(c.x - tri, c.y + tri * 0.7), pos2(c.x + tri, c.y + tri * 0.7)],
-            ink,
-            Stroke::NONE,
-        ));
-        let resp = ui.interact(up_r, ui.id().with(("ds_fx_up", slot)), Sense::click());
-        if resp.clicked() {
-            let a = param::fx_at(slot);
-            let b = param::fx_at(slot - 1);
-            for k in 0..11 {
-                module.params.swap(a + k, b + k);
-                changed.push(a + k);
-                changed.push(b + k);
-            }
+        painter.add(Shape::convex_polygon(vec![pos2(c.x, c.y - tri), pos2(c.x - tri, c.y + tri * 0.7), pos2(c.x + tri, c.y + tri * 0.7)], ink, Stroke::NONE));
+        if ui.interact(up_r, ui.id().with(("ds_fx_up", slot)), Sense::click()).clicked() {
+            let (a, b) = (param::fx_at(slot), param::fx_at(slot - 1));
+            for k in 0..11 { module.params.swap(a + k, b + k); changed.push(a + k); changed.push(b + k); }
         }
     }
     if slot < 11 {
         painter.rect_filled(dn_r, 3.0 * px, fill);
         let c = dn_r.center();
-        painter.add(Shape::convex_polygon(
-            vec![pos2(c.x, c.y + tri), pos2(c.x - tri, c.y - tri * 0.7), pos2(c.x + tri, c.y - tri * 0.7)],
-            ink,
-            Stroke::NONE,
-        ));
-        let resp = ui.interact(dn_r, ui.id().with(("ds_fx_dn", slot)), Sense::click());
-        if resp.clicked() {
-            let a = param::fx_at(slot);
-            let b = param::fx_at(slot + 1);
-            for k in 0..11 {
-                module.params.swap(a + k, b + k);
-                changed.push(a + k);
-                changed.push(b + k);
-            }
+        painter.add(Shape::convex_polygon(vec![pos2(c.x, c.y + tri), pos2(c.x - tri, c.y - tri * 0.7), pos2(c.x + tri, c.y - tri * 0.7)], ink, Stroke::NONE));
+        if ui.interact(dn_r, ui.id().with(("ds_fx_dn", slot)), Sense::click()).clicked() {
+            let (a, b) = (param::fx_at(slot), param::fx_at(slot + 1));
+            for k in 0..11 { module.params.swap(a + k, b + k); changed.push(a + k); changed.push(b + k); }
         }
     }
     changed
 }
-
-fn draw_fx_graph(
-    ui: &mut Ui,
-    cx: &UiCtx,
-    _id: Id,
-    r: Rect,
-    module: &mut ModuleInstance,
-    state: &mut PanelState,
-    ink: Color32,
-) -> Vec<usize> {
+fn draw_fx_graph(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, module: &mut ModuleInstance, state: &mut PanelState, ink: Color32) -> Vec<usize> {
     let colors = &cx.theme.colors;
     let px = 1.0 / cx.m.ppp();
     let painter = ui.painter();
     painter.rect_filled(r, 4.0 * px, colors.control_fill.to_color32());
-
     let inner = r.shrink(6.0 * px);
-    if inner.width() <= 6.0 || inner.height() <= 6.0 {
-        return Vec::new();
-    }
-
+    if inner.width() <= 6.0 || inner.height() <= 6.0 { return Vec::new(); }
     let grid = Stroke::new(px, colors.background.to_color32());
     painter.hline(inner.x_range(), inner.center().y, grid);
     for g in [0.25, 0.5, 0.75] {
@@ -1370,30 +1504,18 @@ fn draw_fx_graph(
 
     let page = state.settings.get(&64100).copied().unwrap_or(0.0).round() as usize;
     let start_slot = (page.min(5)) * 2;
-
     let mut target: Option<(usize, FxKind)> = None;
     for s in start_slot..start_slot + 2 {
         let at = param::fx_at(s);
         let on = module.params.get(at + FX_ON).copied().unwrap_or(1.0) >= 0.5;
         let kind = FxKind::from_param(module.params.get(at + FX_KIND).copied().unwrap_or(0.0));
-        if on && matches!(kind, FxKind::Eq3 | FxKind::Filter) {
-            target = Some((s, kind));
-            break;
-        }
+        if on && matches!(kind, FxKind::Eq3 | FxKind::Filter) { target = Some((s, kind)); break; }
     }
-
     let font = cx.m.font_id(FontSize::Pt8);
     let Some((slot, kind)) = target else {
-        painter.text(
-            inner.center(),
-            Align2::CENTER_CENTER,
-            "FX Chain · Select 3-Band EQ or Filter to preview curve",
-            font,
-            colors.text.to_color32().gamma_multiply(0.55),
-        );
+        painter.text(inner.center(), Align2::CENTER_CENTER, "FX Chain · Select 3-Band EQ or Filter to preview curve", font, colors.text.to_color32().gamma_multiply(0.55));
         return Vec::new();
     };
-
     let at = param::fx_at(slot);
     let sub = module.params.get(at + FX_SUB).copied().unwrap_or(0.0);
     let p1 = module.params.get(at + FX_P1).copied().unwrap_or(0.5);
@@ -1406,127 +1528,50 @@ fn draw_fx_graph(
 
     let steps = 96usize;
     let mut points = Vec::with_capacity(steps);
-
     match kind {
         FxKind::Eq3 => {
-            let f1 = 20.0 * 2.0f32.powf(10.0 * p1);
-            let f2 = 20.0 * 2.0f32.powf(10.0 * p2);
-            let f3 = 20.0 * 2.0f32.powf(10.0 * p3);
-            let g1 = (p4 * 2.0 - 1.0) * 15.0;
-            let g2 = (p5 * 2.0 - 1.0) * 15.0;
-            let g3 = (p6 * 2.0 - 1.0) * 15.0;
+            let (f1, f2, f3) = (20.0 * 2.0f32.powf(10.0 * p1), 20.0 * 2.0f32.powf(10.0 * p2), 20.0 * 2.0f32.powf(10.0 * p3));
+            let (g1, g2, g3) = ((p4 * 2.0 - 1.0) * 15.0, (p5 * 2.0 - 1.0) * 15.0, (p6 * 2.0 - 1.0) * 15.0);
             let q = 0.707 + 7.5 * p7 * p7;
             let mode = choice(sub, 9);
-
-            let peak_db = |f: f32, fc: f32, gain: f32| {
-                let d = (f / fc).log2() * q.sqrt();
-                gain * (-d * d * 2.2).exp()
-            };
-            let hp_db = |f: f32, fc: f32| {
-                let w = (f / fc).max(1e-4);
-                let w2 = w * w;
-                let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
-                20.0 * (w2 / denom).max(1e-3).log10()
-            };
-            let lp_db = |f: f32, fc: f32| {
-                let w = (f / fc).max(1e-4);
-                let w2 = w * w;
-                let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
-                20.0 * (1.0 / denom).max(1e-3).log10()
-            };
-
+            let peak_db = |f: f32, fc: f32, gain: f32| { let d = (f / fc).log2() * q.sqrt(); gain * (-d * d * 2.2).exp() };
+            let hp_db = |f: f32, fc: f32| { let w = (f / fc).max(1e-4); let w2 = w * w; let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4); 20.0 * (w2 / denom).max(1e-3).log10() };
+            let lp_db = |f: f32, fc: f32| { let w = (f / fc).max(1e-4); let w2 = w * w; let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4); 20.0 * (1.0 / denom).max(1e-3).log10() };
             for i in 0..steps {
                 let t = i as f32 / (steps - 1) as f32;
                 let f = 20.0 * 2.0f32.powf(10.0 * t);
-                let b1 = match mode {
-                    0 | 3 | 5 => g1 / (1.0 + (f / f1).powi(2)),
-                    1 | 2 | 8 => hp_db(f, f1),
-                    _ => peak_db(f, f1, g1),
-                };
+                let b1 = match mode { 0 | 3 | 5 => g1 / (1.0 + (f / f1).powi(2)), 1 | 2 | 8 => hp_db(f, f1), _ => peak_db(f, f1, g1) };
                 let b2 = peak_db(f, f2, g2);
-                let b3 = match mode {
-                    0 | 2 | 7 => g3 / (1.0 + (f3 / f).powi(2)),
-                    1 | 3 | 6 => lp_db(f, f3),
-                    _ => peak_db(f, f3, g3),
-                };
+                let b3 = match mode { 0 | 2 | 7 => g3 / (1.0 + (f3 / f).powi(2)), 1 | 3 | 6 => lp_db(f, f3), _ => peak_db(f, f3, g3) };
                 let db = (b1 + b2 + b3).clamp(-24.0, 24.0);
                 let ny = ((db + 24.0) / 48.0).clamp(0.0, 1.0);
                 points.push(pos2(inner.left() + t * inner.width(), inner.bottom() - ny * inner.height()));
             }
             painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
-            painter.text(
-                pos2(inner.left() + 4.0 * px, inner.top() + 2.0 * px),
-                Align2::LEFT_TOP,
-                format!("FX {} · EQ ({} · {} · {} · Q {:.1})", slot + 1, format_hz(f1), format_hz(f2), format_hz(f3), q),
-                font,
-                colors.text.to_color32(),
-            );
+            painter.text(pos2(inner.left() + 4.0 * px, inner.top() + 2.0 * px), Align2::LEFT_TOP, format!("FX {} · EQ ({} · {} · {} · Q {:.1})", slot + 1, format_hz(f1), format_hz(f2), format_hz(f3), q), font, colors.text.to_color32());
         }
         FxKind::Filter => {
-            let f_kind = FilterKind::from_param(sub);
+            let idx = choice(sub, 11);
+            let f_kind = FilterKind::from_index(idx as u8).unwrap_or(FilterKind::Lp12);
             let fc = 20.0 * 2.0f32.powf(10.0 * p1);
-            let q = 0.5 * 20.0f32.powf(p2);
-            for i in 0..steps {
-                let t = i as f32 / (steps - 1) as f32;
-                let f = 20.0 * 2.0f32.powf(10.0 * t);
-                let w = (f / fc).max(1e-4);
-                let w2 = w * w;
-                let denom = ((1.0 - w2).powi(2) + (w / q).powi(2)).sqrt().max(1e-4);
-                let mag = match f_kind {
-                    FilterKind::Lp12 => 1.0 / denom,
-                    FilterKind::Lp24 => (1.0 / denom).powi(2),
-                    FilterKind::Hp12 => w2 / denom,
-                    FilterKind::Hp24 => (w2 / denom).powi(2),
-                    FilterKind::Bp12 => (w / q) / denom,
-                    FilterKind::Bp24 => ((w / q) / denom).powi(2),
-                    FilterKind::Notch => ((1.0 - w2).abs() / denom).max(0.05),
-                    FilterKind::Comb => 0.35 + (0.25 + 0.72 * p2) * (PI * f / fc).cos().abs(),
-                    FilterKind::Formant => {
-                        let mut sum = 0.08f32;
-                        let fq = 3.0 + 9.0 * p2;
-                        for (mult, weight) in [(1.0f32, 1.0f32), (2.15, 0.8), (3.4, 0.55)] {
-                            let wf = (f / (fc * mult)).max(1e-4);
-                            let wf2 = wf * wf;
-                            let df = ((1.0 - wf2).powi(2) + (wf / fq).powi(2)).sqrt().max(1e-4);
-                            sum += weight * ((wf / fq) / df);
-                        }
-                        sum
-                    }
-                    FilterKind::Allpass => {
-                        let phase_shift = (-2.0 * (w / q).atan2(1.0 - w2)) / PI;
-                        1.0 + 0.55 * (0.25 + 0.75 * p2) * phase_shift
-                    }
-                    FilterKind::Phaser => {
-                        let oct = (f / fc).max(1e-4).log2();
-                        let notches = (oct * PI * 1.5).cos().abs();
-                        (1.0 - (0.35 + 0.6 * p2) * (1.0 - notches)).max(0.08)
-                    }
-                };
-                let db = (20.0 * mag.max(1e-3).log10() + p3 * 6.0).clamp(-36.0, 24.0);
-                let ny = ((db + 36.0) / 60.0).clamp(0.0, 1.0);
+            let mut db_buf = [0.0f32; 96];
+            frequency_response(f_kind, fc, p2, p3, 0.5, 48_000.0, &mut db_buf);
+            for (i, &db) in db_buf.iter().enumerate() {
+                let t = i as f32 / (db_buf.len() - 1) as f32;
+                let ny = ((db - MIN_DB) / (MAX_DB - MIN_DB)).clamp(0.0, 1.0);
                 points.push(pos2(inner.left() + t * inner.width(), inner.bottom() - ny * inner.height()));
             }
             painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
-            painter.text(
-                pos2(inner.left() + 4.0 * px, inner.top() + 2.0 * px),
-                Align2::LEFT_TOP,
-                format!("FX {} · Filter ({} · Res {:.0}%)", slot + 1, format_hz(fc), p2 * 100.0),
-                font,
-                colors.text.to_color32(),
-            );
+            painter.text(pos2(inner.left() + 4.0 * px, inner.top() + 2.0 * px), Align2::LEFT_TOP, format!("FX {} · {} ({} · Res {:.0}%)", slot + 1, f_kind.name(), format_hz(fc), p2 * 100.0), font, colors.text.to_color32());
         }
         _ => {}
     }
-
     Vec::new()
 }
 
 #[cfg(test)]
 pub const REFERENCE: Reference = Reference {
-    size: [16.96, 19.2],
+    size: [16.96, 19.5],
     settings: &[],
     cases: &[],
 };
-
-
-                    
