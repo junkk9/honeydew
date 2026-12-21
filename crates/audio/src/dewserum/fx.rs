@@ -242,7 +242,8 @@ impl FilterFxState {
 
     #[allow(clippy::too_many_arguments)]
     fn process(&mut self, l: f32, r: f32, sub: f32, cut: f32, res: f32, drive: f32, mix: f32, sr: f32) -> (f32, f32) {
-        let kind = FilterKind::from_param(sub);
+        let kind = FilterKind::from_index(crate::dewserum::modulation::choice(sub, 11) as u8)
+    .unwrap_or(FilterKind::Lp12);
         let cutoff = (20.0 * 2.0f32.powf(10.0 * cut.clamp(0.0, 1.0))).clamp(20.0, 0.45 * sr);
         let r_clamped = res.clamp(0.0, 1.0);
         let q = 0.5 * 20.0f32.powf(r_clamped);
