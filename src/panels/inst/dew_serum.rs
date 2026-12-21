@@ -5,7 +5,7 @@ use std::path::Path;
 
 use eframe::egui::{Align2, Color32, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use honeydew_audio::dewserum::filters::{
-    FILTER_CATEGORIES, FILTER_KIND_COUNT, FilterKind, MAX_DB, MIN_DB, curve_frequency,
+    FILTER_CATEGORIES, FILTER_KIND_COUNT, FilterKind, MAX_DB, MIN_DB, 
     frequency_response,
 };
 use honeydew_audio::dewserum::fx::{
@@ -755,7 +755,7 @@ fn cascading_selector(
     let inner = r.shrink(2.0 * px);
     let painter = ui.painter();
     painter.rect_filled(inner, 3.0 * px, colors.control_fill.to_color32());
-    let font = cx.m.font_id(FontSize::Pt9);
+    let font = cx.m.font_id(FontSize::Pt8);
     painter.text(
         inner.center(),
         Align2::CENTER_CENTER,
