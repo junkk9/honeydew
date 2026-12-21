@@ -1204,7 +1204,6 @@ impl Voice {
             } else {
                 self.gain_step[o] = (target - self.gain[o]) / TICK as f32;
             }
-        }
         
         if osc.sampler_mode {
             self.warper[o].set_mode(osc.time_warp_mode);
@@ -1235,6 +1234,7 @@ impl Voice {
                     }
                 }
             }
+        }
         }
         
         let sub_lvl = (c.sub_level + m.get(ModDest::SubLevel)).clamp(0.0, 1.0);
@@ -1323,7 +1323,7 @@ impl Voice {
         n: usize,
         c: &Control,
         custom: &[Option<Arc<CustomTable>>; 3],
-        samples: &[Option<Arc<SamplerData>>; 3],
+        _samples: &[Option<Arc<SamplerData>>; 3],
         rng: &mut Rng,
         mix: &mut [[f32; TICK]; 2],
     ) {
@@ -1553,8 +1553,8 @@ impl DewSerum {
         set_preview_sample(idx, sample.clone());
         for voice in &mut self.voices {
             if let Some(smp) = sample.as_deref() {
-                let left: Arc<[f32]> = Arc::from(smp.left.as_slice());
-                let right: Arc<[f32]> = Arc::from(smp.right.as_slice());
+                let left: Arc<[f32]> = Arc::from(&*smp.left);
+let right: Arc<[f32]> = Arc::from(&*smp.right);
                 voice.warper[idx].load(left, right, smp.sample_rate);
             } else {
                 voice.warper[idx].load(Arc::from([]), Arc::from([]), self.sample_rate);
