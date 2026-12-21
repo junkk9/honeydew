@@ -1144,6 +1144,21 @@ const DS_LFO_BEATS: &[&str] = &[
 ];
 const DS_LFO_TRIGS: &[&str] = &["Trig", "Env", "Free"];
 
+const DS_FILTER_NAMES: &[&str] = &[
+    "LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24", "Notch", "Comb+",
+    "Formant I", "Allpass", "Phaser 4", "MG Low 12", "MG Low 24", "Acid LP",
+    "LP 36", "HP 36", "Peak 12", "Peak 24", "LP + Notch", "LP + Peak", "LP + HP",
+    "BP + Notch", "BP + Peak", "HP + Notch", "HP + Peak", "Comb-", "Comb + LP",
+    "Formant II", "Formant III", "Flanger+", "Phaser 8", "Diffusor",
+];
+
+const DS_WARP_NAMES: &[&str] = &[
+    "Off", "Bend+", "Bend-", "Bend+/-", "PWM", "Mirror", "PD", "Quantize",
+    "Remap 1", "Remap 2", "FM <- Sub", "FM <- A", "FM <- B", "FM <- C",
+    "FM <- Noise", "PD <- A", "PD <- B", "PD <- C", "PD <- Sub", "RM <- A",
+    "RM <- B", "RM <- C", "RM <- Sub",
+];
+
 const DEWSERUM: &[P] = &[
     P::ENABLE, // 0
     P::plain("Osc A Level", 0.85), // 1
@@ -1459,9 +1474,9 @@ P::plain("Osc A Warp", 0.0), // 230
     P::plain("Osc B Warp 2", 0.0), // 609
     P::menu("Osc C Warp 2 Mode", 0.0, DS_WARP_NAMES), // 610
     P::plain("Osc C Warp 2", 0.0), // 611
-    P::cont("Osc A Pan", 0.5, Display::Pan), // 612
-    P::cont("Osc B Pan", 0.5, Display::Pan), // 613
-    P::cont("Osc C Pan", 0.5, Display::Pan), // 614
+        P::plain("Osc A Pan", 0.5), // 612
+    P::plain("Osc B Pan", 0.5), // 613
+    P::plain("Osc C Pan", 0.5), // 614
     P::menu("Osc A Time Warp", 0.0, &["RePitch", "Beats", "Tones", "Complex", "Complex Pro"]), // 615
     P::cont("Osc A Stretch", 0.5, Display::linear(0.25, 4.0, 2, "x")), // 616
     P::plain("Osc A X-Fade", 0.1), // 617
