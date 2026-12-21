@@ -1346,6 +1346,7 @@ impl Voice {
                 self.smp_buf_r[o][written..n].fill(0.0);
             }
         }
+        }
 
         let readers: [[Reader<'_>; MAX_UNISON]; 3] = std::array::from_fn(|o| {
             let osc = &c.osc[o];
