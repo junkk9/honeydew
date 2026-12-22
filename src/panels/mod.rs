@@ -22,7 +22,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use eframe::egui::{Align2, Color32, Context, Id, Rect, Response, Ui, vec2};
+use eframe::egui::{Align2, Color32, Context, Id, Rect, Response, Ui, pos2, vec2};
 
 use crate::icons::IconId;
 use crate::metrics::{FontSize, Metrics};
@@ -887,6 +887,65 @@ pub fn show(
                 }
             }
         };
+
+                if leaf.widget == Widget::Knob
+            && module.type_id == 53
+            && let Some(p_idx) = leaf.param.filter(|_| bound)
+            && let Some(slab) = live_analysis(ui, module.instance_id)
+            && slab.len() >= 144
+            && slab[141] > 0.5
+        {
+            let mod_v = match p_idx {
+                2 => Some(slab[130]),
+                10 => Some(slab[131]),
+                563 => Some(slab[142]),
+                18 => Some(slab[128]),
+                19 => Some(slab[129]),
+                601 => Some(slab[139]),
+                602 => Some(slab[140]),
+                226 => Some(slab[134]),
+                227 => Some(slab[135]),
+                228 => Some(slab[136]),
+                230 => Some(slab[137]),
+                232 => Some(slab[138]),
+                573 => Some(slab[143]),
+                _ => None,
+            };
+            if let Some(mv) = mod_v {
+                let base_v = module.params[p_idx].clamp(0.0, 1.0);
+                let mv = mv.clamp(0.0, 1.0);
+                if (mv - base_v).abs() > 0.005 {
+                    let px = 1.0 / ppp;
+                    let label_h = cx.m.u(0.75);
+                    let ring_r = Rect::from_min_max(
+                        pos2(rect.left(), rect.top() + label_h),
+                        rect.max,
+                    );
+                    let radius = (ring_r.width().min(ring_r.height()) * 0.5 - 1.5 * px).max(4.0 * px);
+                    let center = ring_r.center();
+                    let start_deg = 225.0_f32.to_radians();
+                    let span_deg = 270.0_f32.to_radians();
+                    let a0 = start_deg - base_v * span_deg;
+                    let a1 = start_deg - mv * span_deg;
+                    let steps = 24usize;
+                    let arc_pts: Vec<eframe::egui::Pos2> = (0..=steps)
+                        .map(|i| {
+                            let a = a0 + (a1 - a0) * (i as f32 / steps as f32);
+                            pos2(center.x + radius * a.cos(), center.y - radius * a.sin())
+                        })
+                        .collect();
+                    let painter = ui.painter();
+                    painter.add(eframe::egui::Shape::line(
+                        arc_pts,
+                        eframe::egui::Stroke::new(2.2 * px, ink.gamma_multiply(0.8)),
+                    ));
+                    let dot = pos2(center.x + radius * a1.cos(), center.y - radius * a1.sin());
+                    painter.circle_filled(dot, 3.2 * px, ink);
+                    ui.ctx().request_repaint();
+                }
+            }
+        }
+        
         if let Some(p) = leaf.param.filter(|_| bound) {
             let signal = widgets::signal(ui, id);
             if signal.pressed {
