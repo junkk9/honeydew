@@ -15,10 +15,11 @@ use honeydew_audio::dewserum::modulation::{
     CURVE_PARAMS, CurvePreset, DEST_COUNT, LfoCurve, MAX_POINTS, ModDest, choice,
 };
 use honeydew_audio::dewserum::wavetable::{
-    CUSTOM_MENU_INDEX, TABLE_MENU_COUNT, sample_preview, wave_preview_shaped,
+    CUSTOM_MENU_INDEX, TABLE_MENU_COUNT, bank, sample_preview,
 };
 use honeydew_audio::dewserum::{
-    ANALYSIS_LEN, ENV_COUNT, MACRO_COUNT, WARP_CATEGORIES, WARP_MODE_COUNT, WarpMode, param,
+    ANALYSIS_LEN, ENV_COUNT, MACRO_COUNT, WARP_CATEGORIES, WARP_MODE_COUNT, WarpMode,
+    apply_rm_gain, apply_warp_sources, param,
 };
 
 use crate::flm::chunk::{ChunkIter, ChunkWriter, ContentPath};
@@ -1001,13 +1002,7 @@ fn draw_wave_for(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, osc:
         } else {
             "DewWarp Sampler · Tap here to Load Sample".to_owned()
         };
-        painter.text(
-            pos2(inner.left() + 2.0 * px, inner.top()),
-            Align2::LEFT_TOP,
-            lbl,
-            font,
-            colors.text.to_color32().gamma_multiply(0.85),
-        );
+        painter.text(pos2(inner.left() + 2.0 * px, inner.top()), Align2::LEFT_TOP, lbl, font, colors.text.to_color32().gamma_multiply(0.85));
         if ui.interact(r, ui.id().with(("ds_smp_pick", osc)), Sense::click()).clicked() {
             ui.data_mut(|d| d.insert_temp(Id::new(("ds_smp_clicked", module.instance_id)), true));
         }
@@ -1015,67 +1010,64 @@ fn draw_wave_for(ui: &mut Ui, cx: &UiCtx, r: Rect, module: &ModuleInstance, osc:
     }
 
     let slab_arc = live_analysis(ui, module.instance_id);
-    let slab: &[f32] = slab_arc.as_deref().unwrap_or(&[0.0; 0]);
+    let slab = slab_arc.as_deref().unwrap_or(&[]);
     let active = slab.len() >= ANALYSIS_LEN && slab[T_ACTIVE] > 0.5;
 
-    let table_idx = choice(module.params.get(OSC_TABLE_P[osc]).copied().unwrap_or(0.0), TABLE_MENU_COUNT);
-    let base_wt = module.params.get(param::OSC_BASE[osc] + param::WT_POS).copied().unwrap_or(0.0);
-    let wt_pos = if active {
-        match osc { 0 => slab[T_WT_A], 1 => slab[T_WT_B], _ => slab[T_WT_C] }
+    let wt = bank();
+    let osc_readers = [0usize, 1, 2].map(|idx| {
+        let tbl = choice(module.params.get(OSC_TABLE_P[idx]).copied().unwrap_or(0.0), TABLE_MENU_COUNT);
+        let base_pos = module.params.get(param::OSC_BASE[idx] + param::WT_POS).copied().unwrap_or(0.0);
+        let pos = if active {
+            match idx { 0 => slab[T_WT_A], 1 => slab[T_WT_B], _ => slab[T_WT_C] }
+        } else {
+            base_pos
+        };
+        wt.reader(tbl, 0, pos)
+    });
+
+    let sync_val = if active && osc < 2 {
+        slab[if osc == 0 { T_SYNC_A } else { T_SYNC_B }]
     } else {
-        base_wt
+        module.params.get(OSC_SYNC_P[osc]).copied().unwrap_or(0.0)
     };
+    let ratio = 1.0 + 15.0 * sync_val * sync_val;
+    let mult = (ratio * 65536.0) as u64;
 
-    let base_sync = module.params.get(OSC_SYNC_P[osc]).copied().unwrap_or(0.0);
-    let sync_val = if active && osc < 2 { slab[if osc == 0 { T_SYNC_A } else { T_SYNC_B }] } else { base_sync };
-
-    let warp_mode = WarpMode::from_param(module.params.get(OSC_WARP_MODE_P[osc]).copied().unwrap_or(0.0));
-    let base_warp = module.params.get(OSC_WARP_P[osc]).copied().unwrap_or(0.0);
-    let warp_val = if active {
+    let w1_mode = WarpMode::from_param(module.params.get(OSC_WARP_MODE_P[osc]).copied().unwrap_or(0.0));
+    let w1_amt = if active {
         match osc { 0 => slab[T_WARP_A], 1 => slab[T_WARP_B], _ => slab[T_WARP_C] }
     } else {
-        base_warp
+        module.params.get(OSC_WARP_P[osc]).copied().unwrap_or(0.0)
     };
+    let w2_mode = WarpMode::from_param(module.params.get(OSC_WARP2_MODE_P[osc]).copied().unwrap_or(0.0));
+    let w2_amt = module.params.get(OSC_WARP2_P[osc]).copied().unwrap_or(0.0);
+    let ph_off = (module.params.get(OSC_PHASE_P[osc]).copied().unwrap_or(0.0).rem_euclid(1.0) * 4_294_967_296.0) as u32;
 
-    let fm_val = if osc == 0 {
-        if active { slab[T_FM] } else { module.params.get(param::OSC_A_FM).copied().unwrap_or(0.0) }
-    } else {
-        0.0
-    };
-
-    let mod_table_idx = choice(module.params.get(param::OSC_B_TABLE).copied().unwrap_or(0.0), TABLE_MENU_COUNT);
-    let mod_pos = if active { slab[T_WT_B] } else { module.params.get(param::OSC_BASE[1usize] + param::WT_POS).copied().unwrap_or(0.0) };
-    let mod_sync = if active { slab[T_SYNC_B] } else { module.params.get(param::OSC_B_SYNC).copied().unwrap_or(0.0) };
-    let mod_warp_mode = WarpMode::from_param(module.params.get(param::OSC_B_WARP_MODE).copied().unwrap_or(0.0));
-    let mod_warp = if active { slab[T_WARP_B] } else { module.params.get(param::OSC_B_WARP).copied().unwrap_or(0.0) };
-
-    let mut samples = [0.0f32; 160];
-    wave_preview_shaped(
-        osc, table_idx, wt_pos, sync_val, warp_mode, warp_val, fm_val,
-        mod_table_idx, mod_pos, mod_sync, mod_warp_mode, mod_warp, &mut samples,
-    );
-
-    let points: Vec<Pos2> = samples
-        .iter()
-        .enumerate()
-        .map(|(i, &s)| {
-            let t = i as f32 / (samples.len() - 1) as f32;
-            pos2(inner.left() + t * inner.width(), inner.center().y - s.clamp(-1.0, 1.0) * (inner.height() * 0.46))
-        })
-        .collect();
+    let steps = 160usize;
+    let mut points = Vec::with_capacity(steps);
+    for i in 0..steps {
+        let t = i as f32 / (steps - 1) as f32;
+        let base_phase = (t * 4_294_967_296.0) as u32;
+        let mod_src = [
+            osc_readers[0usize].read(base_phase),
+            osc_readers[1usize].read(base_phase),
+            osc_readers[2usize].read(base_phase),
+            (t * std::f32::consts::TAU).sin(),
+            ((i.wrapping_mul(1103515245).wrapping_add(12345) >> 16) & 0x7fff) as f32 / 16384.0 - 1.0,
+        ];
+        let synced = ((u64::from(base_phase.wrapping_add(ph_off)) * mult) >> 16) as u32;
+        let w1 = apply_warp_sources(synced, w1_mode, w1_amt, mod_src);
+        let w2 = apply_warp_sources(w1, w2_mode, w2_amt, mod_src);
+        let rm = apply_rm_gain(w1_mode, w1_amt, mod_src) * apply_rm_gain(w2_mode, w2_amt, mod_src);
+        let s = osc_readers[osc].read(w2) * rm;
+        points.push(pos2(inner.left() + t * inner.width(), inner.center().y - s.clamp(-1.0, 1.0) * (inner.height() * 0.46)));
+    }
 
     painter.add(Shape::line(points, Stroke::new(2.0 * px, ink)));
-
-    let ratio = 1.0 + 15.0 * sync_val * sync_val;
+    let wt_pos = module.params.get(param::OSC_BASE[osc] + param::WT_POS).copied().unwrap_or(0.0);
     let hud = format!("WT {:.0}%  Sync {:.2}x", wt_pos * 100.0, ratio);
     let font = cx.m.font_id(FontSize::Pt8);
-    painter.text(
-        pos2(inner.left() + 2.0 * px, inner.top()),
-        Align2::LEFT_TOP,
-        hud,
-        font,
-        colors.text.to_color32().gamma_multiply(0.85),
-    );
+    painter.text(pos2(inner.left() + 2.0 * px, inner.top()), Align2::LEFT_TOP, hud, font, colors.text.to_color32().gamma_multiply(0.85));
     if active {
         ui.ctx().request_repaint();
     }
@@ -1517,11 +1509,53 @@ fn draw_fx_graph(ui: &mut Ui, cx: &UiCtx, _id: Id, r: Rect, module: &mut ModuleI
         return Vec::new();
     };
     let at = param::fx_at(slot);
+        let slab_arc = live_analysis(ui, module.instance_id);
+    let slab = slab_arc.as_deref().unwrap_or(&[]);
+    let active = slab.len() >= ANALYSIS_LEN && slab[T_ACTIVE] > 0.5;
+    if active {
+        ui.ctx().request_repaint();
+    }
+
+    let fx_mod = |param_idx: usize| -> f32 {
+        if !active {
+            return 0.0;
+        }
+        let target_dest = 28 + slot * 8 + param_idx;
+        let mut sum = 0.0f32;
+        for s in 0..16 {
+            let s_at = param::slot_at(s);
+            let src = choice(module.params.get(s_at).copied().unwrap_or(0.0), 20);
+            let dst = choice(module.params.get(s_at + 1).copied().unwrap_or(0.0), DEST_COUNT);
+            if src != 0 && dst == target_dest {
+                let depth = module.params.get(s_at + 2).copied().unwrap_or(0.5) * 2.0 - 1.0;
+                let sig = match src {
+                    1..=8 => {
+                        let l_at = param::lfo_at(src - 1);
+                        let rate = module.params.get(l_at + param::LFO_RATE).copied().unwrap_or(0.5);
+                        let hz = 0.05 * 200.0f32.powf(rate);
+                        let t = (ui.input(|i| i.time) as f32 * hz).fract();
+                        let c_at = param::curve_at(src - 1);
+                        if c_at + CURVE_PARAMS <= module.params.len() {
+                            LfoCurve::from_params(&module.params[c_at..c_at + CURVE_PARAMS]).value(t) * 2.0 - 1.0
+                        } else {
+                            (t * std::f32::consts::TAU).sin()
+                        }
+                    }
+                    13..=16 => module.params.get(param::macro_at(src - 13)).copied().unwrap_or(0.0),
+                    _ => 0.5,
+                };
+                sum += sig * depth;
+            }
+        }
+        sum
+    };
+
     let sub = module.params.get(at + FX_SUB).copied().unwrap_or(0.0);
-    let p1 = module.params.get(at + FX_P1).copied().unwrap_or(0.5);
-    let p2 = module.params.get(at + FX_P2).copied().unwrap_or(0.5);
-    let p3 = module.params.get(at + FX_P3).copied().unwrap_or(0.5);
-    let p4 = module.params.get(at + FX_P4).copied().unwrap_or(0.5);
+    let p1 = (module.params.get(at + FX_P1).copied().unwrap_or(0.5) + fx_mod(0)).clamp(0.0, 1.0);
+    let p2 = (module.params.get(at + FX_P2).copied().unwrap_or(0.5) + fx_mod(1)).clamp(0.0, 1.0);
+    let p3 = (module.params.get(at + FX_P3).copied().unwrap_or(0.5) + fx_mod(2)).clamp(0.0, 1.0);
+    let p4 = (module.params.get(at + FX_P4).copied().unwrap_or(0.5) + fx_mod(3)).clamp(0.0, 1.0);
+
     let p5 = module.params.get(at + FX_P5).copied().unwrap_or(0.5);
     let p6 = module.params.get(at + FX_P6).copied().unwrap_or(0.5);
     let p7 = module.params.get(at + FX_P7).copied().unwrap_or(0.25);
