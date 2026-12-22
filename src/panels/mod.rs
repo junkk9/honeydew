@@ -888,14 +888,14 @@ pub fn show(
             }
         };
 
-                if leaf.widget == Widget::Knob
+                 if leaf.widget == Widget::Knob
             && module.type_id == 53
             && let Some(p_idx) = leaf.param.filter(|_| bound)
             && let Some(slab) = live_analysis(ui, module.instance_id)
             && slab.len() >= 144
             && slab[141] > 0.5
         {
-            let mod_v = match p_idx {
+            let telemetry_v = match p_idx {
                 2 => Some(slab[130]),
                 10 => Some(slab[131]),
                 563 => Some(slab[142]),
@@ -911,6 +911,103 @@ pub fn show(
                 573 => Some(slab[143]),
                 _ => None,
             };
+
+            let mod_v = if let Some(tv) = telemetry_v {
+                Some(tv)
+            } else {
+                // Маппинг индекса параметра крутилки -> индекс ModDest (1..=151)
+                let target_dest: Option<usize> = match p_idx {
+                    1 => Some(7),     // A Level
+                    9 => Some(8),     // B Level
+                    562 => Some(126), // C Level
+                    3 => Some(5),     // A Pitch
+                    11 => Some(6),    // B Pitch
+                    564 => Some(125), // C Pitch
+                    235 => Some(16),  // Sub Level
+                    238 => Some(17),  // Noise Color
+                    239 => Some(18),  // Noise Level
+                    241 => Some(19),  // Glide Time
+                    37 => Some(20),   // LFO 1 Rate
+                    41 => Some(21),   // LFO 2 Rate
+                    45 => Some(22),   // LFO 3 Rate
+                    49 => Some(23),   // LFO 4 Rate
+                    242 => Some(24),  // LFO 5 Rate
+                    246 => Some(25),  // LFO 6 Rate
+                    250 => Some(26),  // LFO 7 Rate
+                    254 => Some(27),  // LFO 8 Rate
+                    571 => Some(128), // C Sync
+                    574 => Some(130), // C FM
+                    585 => Some(131), // A Sample Start
+                    590 => Some(132), // B Sample Start
+                    595 => Some(133), // C Sample Start
+                    607 => Some(136), // A Warp 2
+                    609 => Some(137), // B Warp 2
+                    611 => Some(138), // C Warp 2
+                    612 => Some(139), // A Pan
+                    613 => Some(140), // B Pan
+                    614 => Some(141), // C Pan
+                    616 => Some(142), // A Stretch
+                    619 => Some(143), // B Stretch
+                    622 => Some(144), // C Stretch
+                    223 => Some(145), // Filter 1 Drive
+                    624 => Some(146), // Filter 1 Fc2
+                    603 => Some(147), // Filter 2 Drive
+                    625 => Some(148), // Filter 2 Fc2
+                    575 => Some(149), // A Phase
+                    578 => Some(150), // B Phase
+                    581 => Some(151), // C Phase
+                    430..=561 => {
+                        let rel = p_idx - 430;
+                        let slot = rel / 11;
+                        let sub_k = rel % 11;
+                        if (3..=10).contains(&sub_k) {
+                            Some(28 + slot * 8 + (sub_k - 3))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+
+                target_dest.and_then(|dst_idx| {
+                    let mut delta = 0.0f32;
+                    let mut has_mod = false;
+                    for s in 0..16 {
+                        let s_at = if s < 8 { 53 + s * 3 } else { 402 + (s - 8) * 3 };
+                        let src = ((module.params[s_at] * 20.0).floor() as usize).min(19);
+                        let dst = ((module.params[s_at + 1] * 152.0).floor() as usize).min(151);
+                        if src != 0 && dst == dst_idx {
+                            has_mod = true;
+                            let depth = module.params[s_at + 2] * 2.0 - 1.0;
+                            let sig = match src {
+                                1..=8 => {
+                                    let l_idx = src - 1;
+                                    let l_at = if l_idx < 4 { 37 + l_idx * 4 } else { 242 + (l_idx - 4) * 4 };
+                                    let rate = module.params[l_at];
+                                    let hz = 0.05 * 200.0f32.powf(rate);
+                                    let t = (ui.input(|i| i.time) as f32 * hz).fract();
+                                    let c_at = if l_idx < 4 { 79 + l_idx * 36 } else { 258 + (l_idx - 4) * 36 };
+                                    honeydew_audio::dewserum::modulation::LfoCurve::from_params(
+                                        &module.params[c_at..c_at + 36],
+                                    )
+                                    .value(t)
+                                        * 2.0
+                                        - 1.0
+                                }
+                                13..=16 => module.params[426 + (src - 13)],
+                                _ => 0.5,
+                            };
+                            delta += sig * depth;
+                        }
+                    }
+                    if has_mod {
+                        Some((module.params[p_idx] + delta).clamp(0.0, 1.0))
+                    } else {
+                        None
+                    }
+                })
+            };
+
             if let Some(mv) = mod_v {
                 let base_v = module.params[p_idx].clamp(0.0, 1.0);
                 let mv = mv.clamp(0.0, 1.0);
