@@ -379,7 +379,7 @@ fn resolve(cutoff: f32, res: f32, morph: f32, fs: f32) -> Resolved {
     let unit = |v: f32, default: f64| if v.is_finite() { f64::from(v).clamp(0.0, 1.0) } else { default };
     let fc = if cutoff.is_finite() { f64::from(cutoff).clamp(5.0, limit) } else { 1_000.0 };
     let morph = unit(morph, 0.5);
-    let fc2 = (fc * ((-24.0 + 60.0 * morph) / 12.0).exp2()).clamp(5.0, limit);
+    let fc2 = (20.0 * (10.0 * morph).exp2()).clamp(5.0, limit);
     Resolved {
         fc,
         fc2,
