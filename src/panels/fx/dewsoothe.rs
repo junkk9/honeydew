@@ -80,14 +80,10 @@ fn draw_soothe_display(
     for f in [100.0, 500.0, 2000.0, 8000.0] {
         painter.vline(hz_to_x(f, inner.left(), inner.width()), inner.y_range(), grid);
     }
-
-    let low_cut = module.params.get(9).copied().unwrap_or(0.0);
-    let high_cut = module.params.get(10).copied().unwrap_or(1.0);
     let b1_freq = module.params.get(11).copied().unwrap_or(0.5);
     let b1_gain = module.params.get(12).copied().unwrap_or(0.5);
     let b2_freq = module.params.get(13).copied().unwrap_or(0.5);
     let b2_gain = module.params.get(14).copied().unwrap_or(0.5);
-    let hi_gain = module.params.get(15).copied().unwrap_or(0.5);
 
     let mut changed = Vec::new();
     let handle_r = 10.0 * px;
