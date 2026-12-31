@@ -479,7 +479,8 @@ pub fn panel_for(type_id: u16) -> Option<&'static Panel> {
                     (1010, fx::dewsperser::panel()),
 (1011, fx::dewott::panel()),
 (1012, fx::dewgrain::panel()),
-                    (1013, fx::dewformant::panel()),
+                         (1013, fx::dewformant::panel()),
+     (1014, fx::dewsoothe::panel()),
         ];
         fx.chain(inst).chain(lemon).collect()
     });
