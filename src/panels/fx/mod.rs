@@ -59,6 +59,7 @@ pub(super) mod dewgrain;
 pub(super) mod dewformant;
 pub(super) mod dewott;
 pub(super) mod dewsperser;
+pub(super) mod dewsoothe;
 pub(super) mod lemon;
 pub(super) mod modulator;
 
