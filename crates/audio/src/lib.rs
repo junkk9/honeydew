@@ -13,6 +13,7 @@ pub mod dewformant;
 pub mod dewgrain;
 pub mod dewott;
 pub mod dewsperser;
+pub mod dewsoothe;
 pub mod dewwarp;
 pub mod dewserum;
 pub mod drums;
@@ -123,6 +124,7 @@ pub fn effect_info(id: u16) -> Option<EffectInfo> {
 1011 => ("DewOTT", 19),
 1012 => ("DewGrain", 7),
             1013 => ("DewFormant", 6),
+        1014 => ("DewSoothe", 16),
         _ => return None,
     };
     Some(EffectInfo {
