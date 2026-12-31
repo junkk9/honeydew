@@ -583,6 +583,14 @@ impl AudioEffect {
             let state = dewformant::DewFormant::new(sample_rate);
             (params, Processor::DewFormant(Box::new(state)))
         }
+            1014 => {
+    let params = vec![
+        1.0, 0.5, 0.5, 0.5, 0.35, 0.35, 0.0, 0.0, 1.0,
+        0.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5,
+    ];
+    let state = dewsoothe::DewSoothe::new(sample_rate);
+    (params, Processor::DewSoothe(Box::new(state)))
+            }
         _ => return Err(EffectError::UnsupportedEffect(id)),
         };
         let mut effect = Self {
@@ -1000,6 +1008,7 @@ enum Processor {
 DewOtt(Box<dewott::DewOtt>),
 DewGrain(Box<dewgrain::DewGrain>),
     DewFormant(Box<dewformant::DewFormant>),
+    DewSoothe(Box<dewsoothe::DewSoothe>),
     Monitor,
 }
 
@@ -1121,6 +1130,27 @@ Self::DewGrain(state) => {
     state.set_drive(params[4]);
     state.set_mix(params[5]);
     }
+            Self::DewSoothe(state) => {
+    if (sample_rate - state.sample_rate()).abs() > 0.5 {
+        state.set_sample_rate(sample_rate);
+    }
+    state.set_depth(params[1]);
+    state.set_sharpness(params[2]);
+    state.set_selectivity(params[3]);
+    state.set_attack(params[4]);
+    state.set_release(params[5]);
+    state.set_mode(params[6] >= 0.5);
+    state.set_delta(params[7] >= 0.5);
+    state.set_stereo_link(params[8]);
+    state.set_low_cut(params[9]);
+    state.set_high_cut(params[10]);
+    state.set_band1_freq(params[11]);
+    state.set_band1_gain(params[12]);
+    state.set_band2_freq(params[13]);
+    state.set_band2_gain(params[14]);
+    state.set_band3_gain(params[15]);
+    state.set_mix(1.0);
+            }
             Self::Monitor => {}
         }
     }
@@ -1206,6 +1236,7 @@ Self::DewGrain(state) => {
 Self::DewOtt(state) => state.process_frame(l, r),
 Self::DewGrain(state) => state.process_frame(l, r),
             Self::DewFormant(state) => state.process_frame(l, r),
+            Self::DewSoothe(state) => state.process_frame(l, r),
             Self::Monitor => (l, r),
         }
     }
@@ -1272,6 +1303,7 @@ Self::DewGrain(state) => state.process_frame(l, r),
             Self::DewFormant(state) => state.reset(),
 Self::DewOtt(state) => state.reset(),
 Self::DewGrain(state) => state.reset(),
+            Self::DewSoothe(state) => state.reset(),
             Self::Monitor => {}
         }
     }
