@@ -10,8 +10,8 @@ use crate::ui::UiCtx;
 
 pub const TYPE_ID: u16 = 1014;
 
-pub fn panel() -> Option<Panel> {
-    Some(Panel::new(vstack([
+pub fn panel() -> Panel {
+    Panel::new(vstack([
         hstack([
             list(10, "Soft · Hard", Bar::Bottom).p(6).w(Size::U(4.2)),
             toggle(11, "Delta").p(7).w(Size::U(2.5)),
@@ -41,7 +41,7 @@ pub fn panel() -> Option<Panel> {
             knob(46, "High Cut").p(10),
         ])
         .h(Size::U(3.8)),
-    ])))
+    ]))
 }
 
 fn hz_to_x(hz: f32, left: f32, width: f32) -> f32 {
