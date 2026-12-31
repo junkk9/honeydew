@@ -179,6 +179,7 @@ pub fn ui_height(type_id: u16) -> Option<f32> {
 1011 => 13.5,
 1012 => 8.5,
         1013 => 8.5,
+        1014 => 17.2,
         _ => return None,
     })
 }
